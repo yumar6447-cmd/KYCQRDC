@@ -1,0 +1,146 @@
+'use server';
+
+import { redirect } from 'next/navigation';
+import { headers } from 'next/headers';
+import { createClient } from '@/lib/supabase/server';
+import { checkLoginRateLimit, recordLoginAttempt } from '@/lib/auth/rate-limit';
+import { writeAuditLog } from '@/lib/auth/audit';
+
+export type PortalRole = 'member' | 'executive' | 'school' | 'super_admin';
+
+export interface LoginState {
+  error?: string;
+  requiresMfa?: boolean;
+  factorId?: string;
+  redirectTo?: string;
+}
+
+function getDashboardForRole(role: string): string {
+  switch (role) {
+    case 'super_admin':
+      return '/admin';
+    case 'executive':
+      return '/executive';
+    case 'school':
+      return '/school';
+    default:
+      return '/member';
+  }
+}
+
+export async function signInAction(
+  _prevState: LoginState,
+  formData: FormData
+): Promise<LoginState> {
+  const email = String(formData.get('email') ?? '').trim().toLowerCase();
+  const password = String(formData.get('password') ?? '');
+  const selectedRole = String(formData.get('role') ?? 'member') as PortalRole;
+
+  if (!email || !password) {
+    return { error: 'Email and password are required.' };
+  }
+
+  const hdrs = await headers();
+  const ip = hdrs.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown';
+
+  const rate = await checkLoginRateLimit(email);
+  if (!rate.allowed) {
+    return {
+      error: `Too many failed login attempts. Please wait ${rate.retryAfterMinutes} minutes before trying again.`,
+    };
+  }
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+
+  if (error || !data.user) {
+    await recordLoginAttempt(email, false, ip);
+    return { error: 'Invalid email or password.' };
+  }
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('id, role_type, status')
+    .eq('user_id', data.user.id)
+    .maybeSingle();
+
+  if (!profile) {
+    await supabase.auth.signOut();
+    return { error: 'No committee profile found for this account.' };
+  }
+
+  if (profile.status !== 'active') {
+    await supabase.auth.signOut();
+    return { error: `Your account is currently ${profile.status}. Please contact the committee.` };
+  }
+
+  if (selectedRole === 'super_admin' && profile.role_type !== 'super_admin') {
+    await supabase.auth.signOut();
+    return { error: 'This account does not have Super Admin access.' };
+  }
+
+  await recordLoginAttempt(email, true, ip);
+  await writeAuditLog({
+    actorUserId: data.user.id,
+    actorProfileId: profile.id,
+    action: 'login',
+    targetTable: 'profiles',
+    targetId: profile.id,
+    ipAddress: ip,
+  });
+
+  if (profile.role_type === 'super_admin') {
+    const { data: factors } = await supabase.auth.mfa.listFactors();
+    const totp = factors?.totp?.find((f) => f.status === 'verified');
+    if (!totp) {
+      redirect('/admin/security?setup=required');
+    }
+
+    const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (aal?.currentLevel !== 'aal2') {
+      return {
+        requiresMfa: true,
+        factorId: totp.id,
+        redirectTo: '/admin',
+      };
+    }
+  }
+
+  redirect(getDashboardForRole(profile.role_type));
+}
+
+export async function verifyMfaAction(
+  _prevState: LoginState,
+  formData: FormData
+): Promise<LoginState> {
+  const factorId = String(formData.get('factorId') ?? '');
+  const code = String(formData.get('code') ?? '').trim();
+
+  if (!factorId || !code) {
+    return { requiresMfa: true, factorId, error: 'Please enter the 6-digit verification code.' };
+  }
+
+  const supabase = await createClient();
+  const { data: challenge, error: challengeErr } = await supabase.auth.mfa.challenge({ factorId });
+  if (challengeErr || !challenge) {
+    return { requiresMfa: true, factorId, error: 'Failed to start verification challenge.' };
+  }
+
+  const { error: verifyErr } = await supabase.auth.mfa.verify({
+    factorId,
+    challengeId: challenge.id,
+    code,
+  });
+
+  if (verifyErr) {
+    return { requiresMfa: true, factorId, error: 'Invalid verification code. Try again.' };
+  }
+
+  redirect('/admin');
+}
+
+export async function signOutAction() {
+  const supabase = await createClient();
+  await supabase.auth.signOut();
+  redirect('/login');
+}

@@ -1,0 +1,233 @@
+import { Suspense } from 'react';
+import { redirect } from 'next/navigation';
+import Link from 'next/link';
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
+import { PortalShell } from '@/components/PortalShell';
+import {
+  chargeMonthlyDuesAction,
+  recordPaymentAction,
+  reversePaymentAction,
+  recordExpenseAction,
+  approveExpenseAction,
+  addAuditNoteAction,
+  togglePaystackAction,
+} from './actions';
+
+async function AdminAccountsContent() {
+  if (!isSupabaseConfigured()) redirect('/login');
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect('/login');
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('id, full_name, role_type')
+    .eq('user_id', user.id)
+    .maybeSingle();
+  if (!profile) redirect('/login');
+
+  const [
+    { data: summaryRows },
+    { data: members },
+    { data: payments },
+    { data: expenses },
+    { data: notes },
+    { data: paystackSetting },
+  ] = await Promise.all([
+    supabase.rpc('get_committee_financial_summary'),
+    supabase.from('profiles').select('id, full_name, membership_no').eq('status', 'active').order('full_name'),
+    supabase.from('payments').select('*, profiles!payments_member_profile_id_fkey ( full_name )').order('created_at', { ascending: false }).limit(20),
+    supabase.from('expenses').select('*').order('created_at', { ascending: false }).limit(20),
+    supabase.from('audit_notes').select('*').order('created_at', { ascending: false }).limit(10),
+    supabase.from('system_settings').select('value').eq('key', 'paystack_enabled').maybeSingle(),
+  ]);
+
+  const summary = (summaryRows?.[0] as { total_income?: number; total_spent?: number; current_balance?: number } | undefined) ?? {
+    total_income: 0,
+    total_spent: 0,
+    current_balance: 0,
+  };
+  const paystackOn = Boolean((paystackSetting?.value as { enabled?: boolean } | null)?.enabled);
+
+  return (
+    <PortalShell title="Accounts, Fees & Audit" roleBadge="Finance / Admin" userName={profile.full_name}>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <Link href="/admin" className="text-xs font-semibold text-[var(--brand-green)] hover:underline">
+          ← Back to Admin Dashboard
+        </Link>
+        <div className="flex gap-2">
+          <a
+            href="/api/accounts/export"
+            className="rounded-lg bg-[var(--brand-navy)] px-3 py-1.5 text-xs font-semibold text-white"
+          >
+            Export Excel (.xlsx)
+          </a>
+        </div>
+      </div>
+
+      {/* Summary */}
+      <div className="grid gap-4 sm:grid-cols-3 mb-6">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5">
+          <p className="text-xs text-slate-500">Total Income</p>
+          <p className="mt-1 text-xl font-bold text-[var(--brand-green)]">₦{Number(summary.total_income ?? 0).toLocaleString()}</p>
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-5">
+          <p className="text-xs text-slate-500">Total Approved Expenses</p>
+          <p className="mt-1 text-xl font-bold text-[var(--brand-red)]">₦{Number(summary.total_spent ?? 0).toLocaleString()}</p>
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-5">
+          <p className="text-xs text-slate-500">Current Balance</p>
+          <p className="mt-1 text-xl font-bold text-slate-900">₦{Number(summary.current_balance ?? 0).toLocaleString()}</p>
+        </div>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        {/* Charge Monthly Dues & Paystack Switch */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-5">
+          <div>
+            <h2 className="text-base font-bold text-slate-900">Charge Monthly Dues (₦500)</h2>
+            <form action={chargeMonthlyDuesAction} className="mt-3 grid grid-cols-3 gap-2">
+              <input name="billing_period" required placeholder="YYYY-MM" className="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+              <input name="due_date" type="date" required className="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+              <button type="submit" className="rounded-xl bg-[var(--brand-green)] px-3 py-2 text-xs font-semibold text-white">
+                Charge All
+              </button>
+            </form>
+          </div>
+
+          <div className="border-t border-slate-100 pt-4 flex items-center justify-between">
+            <div>
+              <p className="text-sm font-bold text-slate-900">Paystack Online Payment</p>
+              <p className="text-xs text-slate-500">Status: {paystackOn ? 'Enabled' : 'Disabled'}</p>
+            </div>
+            <form action={togglePaystackAction}>
+              <input type="hidden" name="enabled" value={paystackOn ? 'false' : 'true'} />
+              <button type="submit" className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold">
+                {paystackOn ? 'Disable Paystack' : 'Enable Paystack'}
+              </button>
+            </form>
+          </div>
+        </section>
+
+        {/* Record Cash / Bank Transfer Payment */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-6">
+          <h2 className="text-base font-bold text-slate-900">Record Cash / Bank Transfer Payment</h2>
+          <form action={recordPaymentAction} className="mt-3 space-y-2.5">
+            <select name="member_profile_id" required className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+              <option value="">Select Member...</option>
+              {(members ?? []).map((m) => (
+                <option key={m.id} value={m.id}>{m.full_name} ({m.membership_no ?? '—'})</option>
+              ))}
+            </select>
+            <div className="grid grid-cols-3 gap-2">
+              <input name="amount" type="number" min={1} required placeholder="Amount (₦)" className="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+              <select name="method" className="rounded-xl border border-slate-300 px-3 py-2 text-sm">
+                <option value="cash">Cash</option>
+                <option value="bank_transfer">Bank Transfer</option>
+              </select>
+              <input name="reference" required placeholder="Reference / Slip" className="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <button type="submit" className="rounded-xl bg-[var(--brand-green)] px-4 py-2 text-xs font-semibold text-white">
+              Record Payment &amp; Issue Receipt
+            </button>
+          </form>
+        </section>
+
+        {/* Record & Approve Expenses (Maker-Checker) */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
+          <h2 className="text-base font-bold text-slate-900">Expenses (Maker-Checker Approval)</h2>
+          <form action={recordExpenseAction} className="space-y-2.5">
+            <input name="title" required placeholder="Expense Title" className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            <input name="purpose" required placeholder="Purpose" className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            <div className="grid grid-cols-2 gap-2">
+              <input name="amount" type="number" min={1} required placeholder="Amount (₦)" className="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+              <input name="receipt_url" required placeholder="Receipt URL" className="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <button type="submit" className="rounded-xl bg-[var(--brand-navy)] px-4 py-2 text-xs font-semibold text-white">
+              Submit Expense for Approval
+            </button>
+          </form>
+
+          <div className="border-t border-slate-100 pt-3 space-y-2 text-xs">
+            {(expenses ?? []).map((e) => (
+              <div key={e.id} className="flex items-center justify-between gap-2 border-b border-slate-50 pb-2">
+                <div>
+                  <p className="font-semibold text-slate-900">{e.title} — ₦{Number(e.amount).toLocaleString()}</p>
+                  <p className="text-slate-500">{e.purpose} · {e.status}</p>
+                </div>
+                {e.status === 'pending_approval' && e.recorded_by !== profile.id && (
+                  <form action={approveExpenseAction}>
+                    <input type="hidden" name="expense_id" value={e.id} />
+                    <input type="hidden" name="decision" value="approved" />
+                    <button type="submit" className="rounded bg-[var(--brand-green)] px-2.5 py-1 font-semibold text-white">
+                      Approve
+                    </button>
+                  </form>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Recent Payments (Immutable + Reversal) & Auditor Notes */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-5">
+          <div>
+            <h2 className="text-base font-bold text-slate-900">Recent Payments (Immutable Ledger)</h2>
+            <div className="mt-3 space-y-2 text-xs">
+              {(payments ?? []).map((p) => {
+                const payer = p.profiles as { full_name?: string } | null;
+                return (
+                  <div key={p.id} className="rounded-lg border border-slate-100 bg-slate-50 p-2.5 space-y-1.5">
+                    <div className="flex justify-between">
+                      <span className="font-semibold">{payer?.full_name} · #{p.receipt_no}</span>
+                      <span>₦{Number(p.amount).toLocaleString()} ({p.status})</span>
+                    </div>
+                    {p.status === 'recorded' && (
+                      <form action={reversePaymentAction} className="flex gap-1.5">
+                        <input type="hidden" name="payment_id" value={p.id} />
+                        <input name="reversal_reason" required placeholder="Reason to reverse..." className="flex-1 rounded border border-slate-300 bg-white px-2 py-0.5" />
+                        <button type="submit" className="rounded bg-[var(--brand-red)] px-2 py-0.5 font-semibold text-white">
+                          Reverse
+                        </button>
+                      </form>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="border-t border-slate-100 pt-4">
+            <h3 className="text-sm font-bold text-slate-900">Auditor Notes</h3>
+            <form action={addAuditNoteAction} className="mt-2 flex gap-2">
+              <input name="note" required placeholder="Add audit observation..." className="flex-1 rounded-xl border border-slate-300 px-3 py-1.5 text-xs" />
+              <select name="severity" className="rounded-xl border border-slate-300 px-2 py-1.5 text-xs">
+                <option value="info">Info</option>
+                <option value="warning">Warning</option>
+                <option value="critical">Critical</option>
+              </select>
+              <button type="submit" className="rounded-xl bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white">
+                Add Note
+              </button>
+            </form>
+            <div className="mt-2 space-y-1 text-xs text-slate-600">
+              {(notes ?? []).map((n) => (
+                <p key={n.id}>• [{n.severity.toUpperCase()}] {n.note}</p>
+              ))}
+            </div>
+          </div>
+        </section>
+      </div>
+    </PortalShell>
+  );
+}
+
+export default function AdminAccountsPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[var(--surface-muted)]" />}>
+      <AdminAccountsContent />
+    </Suspense>
+  );
+}

@@ -1,0 +1,24 @@
+{
+  "name": "KYCQRDC Committee App",
+  "short_name": "KYCQRDC",
+  "description": "Kadaure Youth Committee for Qur'anic Recitation and Development Concept",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0A6B34",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/logo.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

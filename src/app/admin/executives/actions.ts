@@ -1,0 +1,155 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
+import { writeAuditLog } from '@/lib/auth/audit';
+
+async function requireSuperAdmin() {
+  if (!isSupabaseConfigured()) return null;
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return null;
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('id, role_type')
+    .eq('user_id', user.id)
+    .maybeSingle();
+
+  if (!profile || profile.role_type !== 'super_admin') return null;
+  return { user, profile, supabase };
+}
+
+export async function createOfficeAction(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  if (!ctx) return;
+
+  const nameEn = String(formData.get('name_en') ?? '').trim();
+  const dutiesEn = String(formData.get('duties_en') ?? '').trim();
+  if (!nameEn) return;
+
+  const slug = nameEn.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/(^_|_$)/g, '');
+  await ctx.supabase.from('roles_and_offices').insert({
+    slug,
+    name_en: nameEn,
+    duties_en: dutiesEn || null,
+    is_executive: true,
+    is_active: true,
+  });
+
+  revalidatePath('/admin/executives');
+  revalidatePath('/executives');
+}
+
+export async function assignTenureAction(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  if (!ctx) return;
+
+  const profileId = String(formData.get('profile_id') ?? '');
+  const officeId = String(formData.get('office_id') ?? '');
+  const termNumber = Number(formData.get('term_number') ?? 1);
+  const startDate = String(formData.get('start_date') ?? '');
+  const endDate = String(formData.get('end_date') ?? '');
+  const appointment = String(formData.get('appointment') ?? 'elected');
+
+  if (!profileId || !officeId || !startDate || !endDate) return;
+  if (termNumber < 1 || termNumber > 2) return;
+
+  await ctx.supabase.from('office_tenures').insert({
+    profile_id: profileId,
+    office_id: officeId,
+    term_number: termNumber,
+    start_date: startDate,
+    end_date: endDate,
+    appointment,
+    is_active: true,
+  });
+
+  // Ensure profile role_type is executive (unless already super_admin)
+  await ctx.supabase
+    .from('profiles')
+    .update({ role_type: 'executive' })
+    .eq('id', profileId)
+    .neq('role_type', 'super_admin');
+
+  await writeAuditLog({
+    actorUserId: ctx.user.id,
+    actorProfileId: ctx.profile.id,
+    action: 'assign_executive_tenure',
+    targetTable: 'office_tenures',
+    targetId: profileId,
+    newData: { officeId, termNumber, startDate, endDate, appointment },
+  });
+
+  revalidatePath('/admin/executives');
+  revalidatePath('/executives');
+}
+
+export async function assignTaskAction(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  if (!ctx) return;
+
+  const profileId = String(formData.get('assigned_to_profile_id') ?? '');
+  const title = String(formData.get('title') ?? '').trim();
+  const cadence = String(formData.get('cadence') ?? 'ad_hoc');
+  const dueDate = String(formData.get('due_date') ?? '');
+  const description = String(formData.get('description') ?? '').trim();
+
+  if (!profileId || !title) return;
+
+  await ctx.supabase.from('tasks').insert({
+    assigned_to_profile_id: profileId,
+    assigned_by: ctx.profile.id,
+    title,
+    description: description || null,
+    cadence,
+    due_date: dueDate || null,
+    status: 'pending',
+  });
+
+  revalidatePath('/admin/executives');
+  revalidatePath('/executive');
+}
+
+export async function reviewExecutiveReportAction(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  if (!ctx) return;
+
+  const reportId = String(formData.get('report_id') ?? '');
+  const reviewNotes = String(formData.get('review_notes') ?? '').trim();
+  if (!reportId) return;
+
+  await ctx.supabase
+    .from('executive_reports')
+    .update({
+      status: 'reviewed',
+      reviewed_by: ctx.profile.id,
+      reviewed_at: new Date().toISOString(),
+      review_notes: reviewNotes || null,
+    })
+    .eq('id', reportId);
+
+  revalidatePath('/admin/executives');
+  revalidatePath('/executive');
+}
+
+export async function createSubCommitteeAction(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  if (!ctx) return;
+
+  const name = String(formData.get('name') ?? '').trim();
+  const description = String(formData.get('description') ?? '').trim();
+  const leaderId = String(formData.get('leader_id') ?? '');
+  if (!name) return;
+
+  await ctx.supabase.from('sub_committees').insert({
+    name,
+    description: description || null,
+    leader_id: leaderId || null,
+  });
+
+  revalidatePath('/admin/executives');
+  revalidatePath('/executive/sub-committees');
+}

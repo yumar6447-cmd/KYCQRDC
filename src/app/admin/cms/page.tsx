@@ -1,0 +1,194 @@
+import { Suspense } from 'react';
+import { redirect } from 'next/navigation';
+import Link from 'next/link';
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
+import { PortalShell } from '@/components/PortalShell';
+import { createNewsPostAction, createMediaAlbumAction, addMediaItemAction } from './actions';
+
+async function CmsContent() {
+  if (!isSupabaseConfigured()) redirect('/login');
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) redirect('/login');
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('full_name, role_type')
+    .eq('user_id', user.id)
+    .maybeSingle();
+
+  if (!profile || profile.role_type !== 'super_admin') redirect('/login');
+
+  const [{ data: albums }, { data: news }, { data: messages }] = await Promise.all([
+    supabase.from('media_albums').select('id, title_en, is_published').order('created_at', { ascending: false }),
+    supabase.from('news_posts').select('id, title_en, is_published, created_at').order('created_at', { ascending: false }).limit(10),
+    supabase.from('contact_messages').select('*').order('created_at', { ascending: false }).limit(10),
+  ]);
+
+  return (
+    <PortalShell title="News, Media & CMS" roleBadge="Super Admin" userName={profile.full_name}>
+      <div className="mb-4">
+        <Link href="/admin" className="text-xs font-semibold text-[var(--brand-green)] hover:underline">
+          ← Back to Admin Dashboard
+        </Link>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        {/* Publish News */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-6">
+          <h2 className="text-base font-bold text-slate-900">Publish News / Announcement</h2>
+          <form action={createNewsPostAction} className="mt-4 space-y-3">
+            <input
+              name="title_en"
+              required
+              placeholder="Headline (English)"
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            />
+            <textarea
+              name="body_en"
+              required
+              rows={3}
+              placeholder="Announcement body..."
+              className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+            />
+            <div className="flex flex-wrap gap-4 text-xs text-slate-700">
+              <label className="inline-flex items-center gap-1.5">
+                <input type="checkbox" name="is_published" defaultChecked /> Publish immediately
+              </label>
+              <label className="inline-flex items-center gap-1.5">
+                <input type="checkbox" name="send_in_app_alert" defaultChecked /> In-app alert
+              </label>
+              <label className="inline-flex items-center gap-1.5">
+                <input type="checkbox" name="send_email_alert" /> Email alert
+              </label>
+            </div>
+            <button
+              type="submit"
+              className="rounded-xl bg-[var(--brand-green)] px-4 py-2 text-xs font-semibold text-white hover:bg-[var(--brand-green-dark)]"
+            >
+              Save News Post
+            </button>
+          </form>
+          <div className="mt-5 border-t border-slate-100 pt-3 space-y-1.5">
+            {(news ?? []).map((n) => (
+              <div key={n.id} className="flex items-center justify-between text-xs text-slate-600">
+                <span className="truncate font-medium">{n.title_en}</span>
+                <span className={n.is_published ? 'text-[var(--brand-green)]' : 'text-amber-600'}>
+                  {n.is_published ? 'Published' : 'Draft'}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Media Albums & Child Consent */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-6">
+          <div>
+            <h2 className="text-base font-bold text-slate-900">Create Media Album</h2>
+            <form action={createMediaAlbumAction} className="mt-3 space-y-2.5">
+              <input
+                name="title_en"
+                required
+                placeholder="Album title (e.g., Musabaqa 2026)"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              />
+              <input
+                name="description"
+                placeholder="Short description (optional)"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              />
+              <label className="inline-flex items-center gap-1.5 text-xs text-slate-700">
+                <input type="checkbox" name="is_published" defaultChecked /> Publish album
+              </label>
+              <div>
+                <button
+                  type="submit"
+                  className="rounded-xl bg-[var(--brand-green)] px-4 py-2 text-xs font-semibold text-white"
+                >
+                  Create Album
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <div className="border-t border-slate-100 pt-4">
+            <h3 className="text-sm font-bold text-slate-900">Add Media Item (Child Consent Enforced)</h3>
+            <form action={addMediaItemAction} className="mt-3 space-y-2.5">
+              <select name="album_id" required className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+                <option value="">Select Album...</option>
+                {(albums ?? []).map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.title_en}
+                  </option>
+                ))}
+              </select>
+              <div className="grid grid-cols-2 gap-2">
+                <select name="media_type" className="rounded-xl border border-slate-300 px-3 py-2 text-sm">
+                  <option value="image">Image</option>
+                  <option value="video">Video</option>
+                  <option value="audio">Audio</option>
+                </select>
+                <input
+                  name="title"
+                  placeholder="Caption / Title"
+                  className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                />
+              </div>
+              <input
+                name="url"
+                required
+                placeholder="Media URL (Supabase Storage or HTTPS)"
+                className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              />
+              <div className="space-y-1 text-xs text-slate-700">
+                <label className="flex items-center gap-1.5">
+                  <input type="checkbox" name="has_children" /> Contains images or voices of children
+                </label>
+                <label className="flex items-center gap-1.5 font-semibold text-emerald-800">
+                  <input type="checkbox" name="guardian_consent_verified" /> Parent/Guardian consent verified
+                </label>
+                <label className="flex items-center gap-1.5">
+                  <input type="checkbox" name="is_published" defaultChecked /> Publish item
+                </label>
+              </div>
+              <button
+                type="submit"
+                className="rounded-xl bg-[var(--brand-navy)] px-4 py-2 text-xs font-semibold text-white"
+              >
+                Add Media Item
+              </button>
+            </form>
+          </div>
+        </section>
+
+        {/* Contact Inquiries */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-2">
+          <h2 className="text-base font-bold text-slate-900">Recent Contact Messages</h2>
+          <div className="mt-3 divide-y divide-slate-100">
+            {(messages ?? []).map((m) => (
+              <div key={m.id} className="py-3 text-xs">
+                <p className="font-semibold text-slate-900">
+                  {m.subject} — <span className="font-normal text-slate-600">{m.full_name} ({m.email})</span>
+                </p>
+                <p className="mt-1 text-slate-600">{m.message}</p>
+              </div>
+            ))}
+            {(messages ?? []).length === 0 && (
+              <p className="text-xs text-slate-500">No contact inquiries yet.</p>
+            )}
+          </div>
+        </section>
+      </div>
+    </PortalShell>
+  );
+}
+
+export default function AdminCmsPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[var(--surface-muted)]" />}>
+      <CmsContent />
+    </Suspense>
+  );
+}

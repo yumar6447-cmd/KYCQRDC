@@ -1,0 +1,137 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
+import { writeAuditLog } from '@/lib/auth/audit';
+
+export async function createNewsPostAction(formData: FormData) {
+  if (!isSupabaseConfigured()) return;
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+
+  const titleEn = String(formData.get('title_en') ?? '').trim();
+  const bodyEn = String(formData.get('body_en') ?? '').trim();
+  const isPublished = formData.get('is_published') === 'on';
+  const sendEmail = formData.get('send_email_alert') === 'on';
+  const sendInApp = formData.get('send_in_app_alert') === 'on';
+
+  if (!titleEn || !bodyEn) return;
+
+  const slug =
+    titleEn
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '') +
+    '-' +
+    Date.now().toString(36);
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('id')
+    .eq('user_id', user.id)
+    .maybeSingle();
+
+  const { data: inserted } = await supabase
+    .from('news_posts')
+    .insert({
+      slug,
+      title_en: titleEn,
+      body_en: bodyEn,
+      is_published: isPublished,
+      send_email_alert: sendEmail,
+      send_in_app_alert: sendInApp,
+      published_at: isPublished ? new Date().toISOString() : null,
+      author_id: profile?.id ?? null,
+    })
+    .select('id')
+    .single();
+
+  if (inserted) {
+    await writeAuditLog({
+      actorUserId: user.id,
+      actorProfileId: profile?.id ?? null,
+      action: 'create_news_post',
+      targetTable: 'news_posts',
+      targetId: inserted.id,
+    });
+  }
+
+  revalidatePath('/news');
+  revalidatePath('/admin/cms');
+}
+
+export async function createMediaAlbumAction(formData: FormData) {
+  if (!isSupabaseConfigured()) return;
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+
+  const titleEn = String(formData.get('title_en') ?? '').trim();
+  const description = String(formData.get('description') ?? '').trim();
+  const isPublished = formData.get('is_published') === 'on';
+
+  if (!titleEn) return;
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('id')
+    .eq('user_id', user.id)
+    .maybeSingle();
+
+  await supabase.from('media_albums').insert({
+    title_en: titleEn,
+    description: description || null,
+    is_published: isPublished,
+    created_by: profile?.id ?? null,
+  });
+
+  revalidatePath('/media');
+  revalidatePath('/admin/cms');
+}
+
+export async function addMediaItemAction(formData: FormData) {
+  if (!isSupabaseConfigured()) return;
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+
+  const albumId = String(formData.get('album_id') ?? '');
+  const mediaType = String(formData.get('media_type') ?? 'image');
+  const title = String(formData.get('title') ?? '').trim();
+  const url = String(formData.get('url') ?? '').trim();
+  const hasChildren = formData.get('has_children') === 'on';
+  const consentVerified = formData.get('guardian_consent_verified') === 'on';
+  const wantPublish = formData.get('is_published') === 'on';
+
+  if (!albumId || !url) return;
+
+  // Enforce child consent before publishing
+  const isPublished = wantPublish && (!hasChildren || consentVerified);
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('id')
+    .eq('user_id', user.id)
+    .maybeSingle();
+
+  await supabase.from('media_items').insert({
+    album_id: albumId,
+    media_type: mediaType,
+    title: title || null,
+    url,
+    has_children: hasChildren,
+    guardian_consent_verified: consentVerified,
+    is_published: isPublished,
+    uploaded_by: profile?.id ?? null,
+  });
+
+  revalidatePath('/media');
+  revalidatePath('/admin/cms');
+}
