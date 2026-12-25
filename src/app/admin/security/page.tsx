@@ -1,23 +1,33 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ShieldCheck, KeyRound } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 
 export default function AdminSecurityPage() {
   const router = useRouter();
+  const initialized = useRef(false);
   const [qrSvg, setQrSvg] = useState<string | null>(null);
   const [secret, setSecret] = useState<string | null>(null);
   const [factorId, setFactorId] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
+    if (initialized.current) return;
+    initialized.current = true;
+
     async function init() {
       const supabase = createClient();
-      const { data: factors } = await supabase.auth.mfa.listFactors();
+      const { data: factors, error: listErr } = await supabase.auth.mfa.listFactors();
+      if (listErr) {
+        setError(listErr.message);
+        return;
+      }
+
       const verified = factors?.totp?.find((f) => f.status === 'verified');
       if (verified) {
         setFactorId(verified.id);
@@ -25,9 +35,15 @@ export default function AdminSecurityPage() {
         return;
       }
 
+      // Clean up any stale unverified TOTP factors before enrolling a fresh one
+      const unverified = (factors?.totp ?? []).filter((f) => f.status !== 'verified');
+      for (const f of unverified) {
+        await supabase.auth.mfa.unenroll({ factorId: f.id });
+      }
+
       const { data: enrolled, error: enrollErr } = await supabase.auth.mfa.enroll({
         factorType: 'totp',
-        friendlyName: 'KYCQRDC Super Admin TOTP',
+        friendlyName: `KYCQRDC Super Admin TOTP ${Date.now()}`,
       });
 
       if (enrollErr || !enrolled) {
@@ -45,29 +61,38 @@ export default function AdminSecurityPage() {
 
   async function handleVerify(e: React.FormEvent) {
     e.preventDefault();
-    if (!factorId) return;
+    if (!factorId) {
+      setError('2FA setup is not initialized yet. Please reload the page.');
+      return;
+    }
+
     setError(null);
+    setSubmitting(true);
 
-    const supabase = createClient();
-    const { data: challenge, error: chErr } = await supabase.auth.mfa.challenge({ factorId });
-    if (chErr || !challenge) {
-      setError(chErr?.message ?? 'Failed to create 2FA challenge.');
-      return;
+    try {
+      const supabase = createClient();
+      const { data: challenge, error: chErr } = await supabase.auth.mfa.challenge({ factorId });
+      if (chErr || !challenge) {
+        setError(chErr?.message ?? 'Failed to create 2FA challenge.');
+        return;
+      }
+
+      const { error: verErr } = await supabase.auth.mfa.verify({
+        factorId,
+        challengeId: challenge.id,
+        code: code.trim(),
+      });
+
+      if (verErr) {
+        setError('Invalid 6-digit code. Please check your authenticator app and try again.');
+        return;
+      }
+
+      router.push('/admin');
+      router.refresh();
+    } finally {
+      setSubmitting(false);
     }
-
-    const { error: verErr } = await supabase.auth.mfa.verify({
-      factorId,
-      challengeId: challenge.id,
-      code: code.trim(),
-    });
-
-    if (verErr) {
-      setError('Invalid 6-digit code. Please try again.');
-      return;
-    }
-
-    router.push('/admin');
-    router.refresh();
   }
 
   return (
@@ -126,10 +151,11 @@ export default function AdminSecurityPage() {
           </div>
           <button
             type="submit"
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand-green)] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[var(--brand-green-dark)]"
+            disabled={!factorId || submitting}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand-green)] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[var(--brand-green-dark)] disabled:opacity-60"
           >
             <KeyRound className="h-4 w-4" />
-            <span>Verify &amp; Open Super Admin</span>
+            <span>{submitting ? 'Verifying...' : 'Verify & Open Super Admin'}</span>
           </button>
         </form>
       </div>

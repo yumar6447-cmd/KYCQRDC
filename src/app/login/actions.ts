@@ -50,8 +50,25 @@ export async function signInAction(
     };
   }
 
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
+  if (!supabaseUrl || supabaseUrl.includes('YOUR-PROJECT-REF')) {
+    return {
+      error:
+        'Supabase Project URL is not configured in .env.local yet. Please set NEXT_PUBLIC_SUPABASE_URL and restart the server.',
+    };
+  }
+
+  let data: Awaited<ReturnType<Awaited<ReturnType<typeof createClient>>['auth']['signInWithPassword']>>['data'];
+  let error: Awaited<ReturnType<Awaited<ReturnType<typeof createClient>>['auth']['signInWithPassword']>>['error'];
+
   const supabase = await createClient();
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  try {
+    const res = await supabase.auth.signInWithPassword({ email, password });
+    data = res.data;
+    error = res.error;
+  } catch {
+    return { error: 'Could not reach Supabase. Please check NEXT_PUBLIC_SUPABASE_URL in .env.local.' };
+  }
 
   if (error || !data.user) {
     await recordLoginAttempt(email, false, ip);
