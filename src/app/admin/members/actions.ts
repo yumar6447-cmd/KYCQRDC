@@ -206,3 +206,51 @@ export async function updateMemberStatusAction(formData: FormData) {
 
   revalidatePath('/admin/members');
 }
+
+export async function updateMembershipNoAction(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  const admin = createAdminClient();
+  if (!ctx || !admin) return;
+
+  const profileId = String(formData.get('profile_id') ?? '');
+  const membershipNo = String(formData.get('membership_no') ?? '').trim();
+  if (!profileId || !membershipNo) return;
+
+  await admin.from('profiles').update({ membership_no: membershipNo }).eq('id', profileId);
+
+  await writeAuditLog({
+    actorUserId: ctx.user.id,
+    actorProfileId: ctx.profile.id,
+    action: 'update_membership_no',
+    targetTable: 'profiles',
+    targetId: profileId,
+    newData: { membership_no: membershipNo },
+  });
+
+  revalidatePath('/admin/members');
+}
+
+export async function adminChangePasswordAction(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  const admin = createAdminClient();
+  if (!ctx || !admin) return;
+
+  const userId = String(formData.get('user_id') ?? '').trim();
+  const newPassword = String(formData.get('new_password') ?? '');
+  if (!userId || newPassword.length < 8) return;
+
+  await admin.auth.admin.updateUserById(userId, {
+    password: newPassword,
+    email_confirm: true,
+  });
+
+  await writeAuditLog({
+    actorUserId: ctx.user.id,
+    actorProfileId: ctx.profile.id,
+    action: 'admin_change_user_password',
+    targetTable: 'profiles',
+    targetId: userId,
+  });
+
+  revalidatePath('/admin/members');
+}

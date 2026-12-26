@@ -5,6 +5,7 @@ import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { PortalShell } from '@/components/PortalShell';
 import {
   createOfficeAction,
+  removeOfficeAction,
   assignTenureAction,
   assignTaskAction,
   reviewExecutiveReportAction,
@@ -86,7 +87,7 @@ async function AdminExecutivesContent() {
         {/* Add New Office & Sub-Committee */}
         <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-6">
           <div>
-            <h2 className="text-base font-bold text-slate-900">Add Executive Office</h2>
+            <h2 className="text-base font-bold text-slate-900">Manage Executive Offices</h2>
             <form action={createOfficeAction} className="mt-3 space-y-2.5">
               <input name="name_en" required placeholder="Office Name" className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
               <input name="duties_en" placeholder="Duties summary" className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
@@ -94,6 +95,19 @@ async function AdminExecutivesContent() {
                 Add Office
               </button>
             </form>
+            <div className="mt-4 space-y-1.5 max-h-44 overflow-y-auto border-t border-slate-100 pt-3">
+              {(offices ?? []).map((o) => (
+                <div key={o.id} className="flex items-center justify-between text-xs">
+                  <span className="font-medium text-slate-800">{o.name_en}</span>
+                  <form action={removeOfficeAction}>
+                    <input type="hidden" name="office_id" value={o.id} />
+                    <button type="submit" className="rounded bg-red-50 px-2 py-0.5 font-semibold text-red-700 hover:bg-red-100">
+                      Remove
+                    </button>
+                  </form>
+                </div>
+              ))}
+            </div>
           </div>
 
           <div className="border-t border-slate-100 pt-4">
@@ -153,12 +167,18 @@ async function AdminExecutivesContent() {
                   </p>
                   <p className="text-slate-500">Submitted by: {author?.full_name}</p>
                   <p className="text-slate-700 whitespace-pre-line">{r.content}</p>
-                  <form action={reviewExecutiveReportAction} className="flex gap-2 pt-1">
+                  <form action={reviewExecutiveReportAction} className="space-y-2 pt-1">
                     <input type="hidden" name="report_id" value={r.id} />
-                    <input name="review_notes" placeholder="Review note (optional)" className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1" />
-                    <button type="submit" className="rounded-lg bg-[var(--brand-green)] px-3 py-1 font-semibold text-white">
-                      Mark Reviewed
-                    </button>
+                    <label className="flex items-center gap-1.5 text-xs text-slate-700">
+                      <input type="checkbox" name="publish_to_members" defaultChecked={Boolean(r.is_annual_report)} />
+                      <span>Approve &amp; Publish to Members</span>
+                    </label>
+                    <div className="flex gap-2">
+                      <input name="review_notes" placeholder="Review note (optional)" className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1" />
+                      <button type="submit" className="rounded-lg bg-[var(--brand-green)] px-3 py-1 font-semibold text-white">
+                        Approve Report
+                      </button>
+                    </div>
                   </form>
                 </div>
               );

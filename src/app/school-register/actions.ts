@@ -13,6 +13,16 @@ export interface SchoolRegState {
     password: string;
     programRequested?: boolean;
   };
+  details?: {
+    name: string;
+    address: string;
+    headName: string;
+    contactPerson: string;
+    phone: string;
+    email: string;
+    studentCount: number;
+    programTitle?: string;
+  };
 }
 
 export async function submitSchoolRegistrationAction(
@@ -113,12 +123,32 @@ export async function submitSchoolRegistrationAction(
     html: `<p>Assalamu Alaikum,</p><p>The registration for <strong>${name}</strong> has been received and is pending committee approval. You will receive an email once reviewed.</p>`,
   });
 
+  let programTitle: string | undefined;
+  if (programId) {
+    const { data: prog } = await supabase
+      .from('programs')
+      .select('title_en')
+      .eq('id', programId)
+      .maybeSingle();
+    programTitle = prog?.title_en;
+  }
+
   return {
     success: 'School registration submitted and pending Admin approval. A confirmation email has been sent.',
     credentials: {
       email,
       password,
       programRequested: Boolean(programId),
+    },
+    details: {
+      name,
+      address,
+      headName,
+      contactPerson,
+      phone,
+      email,
+      studentCount: Number.isFinite(count) ? count : 0,
+      programTitle,
     },
   };
 }

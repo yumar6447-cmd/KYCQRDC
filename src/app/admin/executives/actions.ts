@@ -43,6 +43,35 @@ export async function createOfficeAction(formData: FormData) {
   revalidatePath('/executives');
 }
 
+export async function removeOfficeAction(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  if (!ctx) return;
+
+  const officeId = String(formData.get('office_id') ?? '');
+  if (!officeId) return;
+
+  await ctx.supabase
+    .from('office_tenures')
+    .update({ is_active: false })
+    .eq('office_id', officeId);
+
+  await ctx.supabase
+    .from('roles_and_offices')
+    .update({ is_active: false })
+    .eq('id', officeId);
+
+  await writeAuditLog({
+    actorUserId: ctx.user.id,
+    actorProfileId: ctx.profile.id,
+    action: 'remove_executive_office',
+    targetTable: 'roles_and_offices',
+    targetId: officeId,
+  });
+
+  revalidatePath('/admin/executives');
+  revalidatePath('/executives');
+}
+
 export async function assignTenureAction(formData: FormData) {
   const ctx = await requireSuperAdmin();
   if (!ctx) return;
@@ -67,7 +96,6 @@ export async function assignTenureAction(formData: FormData) {
     is_active: true,
   });
 
-  // Ensure profile role_type is executive (unless already super_admin)
   await ctx.supabase
     .from('profiles')
     .update({ role_type: 'executive' })
@@ -119,6 +147,7 @@ export async function reviewExecutiveReportAction(formData: FormData) {
 
   const reportId = String(formData.get('report_id') ?? '');
   const reviewNotes = String(formData.get('review_notes') ?? '').trim();
+  const publishToMembers = formData.get('publish_to_members') === 'on';
   if (!reportId) return;
 
   await ctx.supabase
@@ -128,11 +157,13 @@ export async function reviewExecutiveReportAction(formData: FormData) {
       reviewed_by: ctx.profile.id,
       reviewed_at: new Date().toISOString(),
       review_notes: reviewNotes || null,
+      shared_with_members: publishToMembers,
     })
     .eq('id', reportId);
 
   revalidatePath('/admin/executives');
   revalidatePath('/executive');
+  revalidatePath('/member/reports');
 }
 
 export async function createSubCommitteeAction(formData: FormData) {

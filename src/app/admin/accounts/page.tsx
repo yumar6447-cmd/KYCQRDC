@@ -5,6 +5,8 @@ import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { PortalShell } from '@/components/PortalShell';
 import {
   chargeMonthlyDuesAction,
+  chargeProjectContributionAction,
+  verifySchoolPaymentAction,
   recordPaymentAction,
   reversePaymentAction,
   recordExpenseAction,
@@ -31,6 +33,7 @@ async function AdminAccountsContent() {
   const [
     { data: summaryRows },
     { data: members },
+    { data: programs },
     { data: payments },
     { data: expenses },
     { data: notes },
@@ -38,7 +41,8 @@ async function AdminAccountsContent() {
   ] = await Promise.all([
     supabase.rpc('get_committee_financial_summary'),
     supabase.from('profiles').select('id, full_name, membership_no').eq('status', 'active').order('full_name'),
-    supabase.from('payments').select('*, profiles!payments_member_profile_id_fkey ( full_name )').order('created_at', { ascending: false }).limit(20),
+    supabase.from('programs').select('id, title_en').order('created_at', { ascending: false }),
+    supabase.from('payments').select('*, profiles!payments_member_profile_id_fkey ( full_name ), schools ( name )').order('created_at', { ascending: false }).limit(25),
     supabase.from('expenses').select('*').order('created_at', { ascending: false }).limit(20),
     supabase.from('audit_notes').select('*').order('created_at', { ascending: false }).limit(10),
     supabase.from('system_settings').select('value').eq('key', 'paystack_enabled').maybeSingle(),
@@ -93,6 +97,31 @@ async function AdminAccountsContent() {
               <input name="due_date" type="date" required className="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
               <button type="submit" className="rounded-xl bg-[var(--brand-green)] px-3 py-2 text-xs font-semibold text-white">
                 Charge All
+              </button>
+            </form>
+          </div>
+
+          <div className="border-t border-slate-100 pt-4">
+            <h2 className="text-base font-bold text-slate-900">Add Member Project / Program Contribution Fee</h2>
+            <form action={chargeProjectContributionAction} className="mt-3 space-y-2">
+              <select name="program_id" required className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+                <option value="">Select Project / Program...</option>
+                {(programs ?? []).map((pr) => (
+                  <option key={pr.id} value={pr.id}>{pr.title_en}</option>
+                ))}
+              </select>
+              <div className="grid grid-cols-3 gap-2">
+                <select name="member_profile_id" className="rounded-xl border border-slate-300 px-2 py-2 text-xs">
+                  <option value="all">All Active Members</option>
+                  {(members ?? []).map((m) => (
+                    <option key={m.id} value={m.id}>{m.full_name}</option>
+                  ))}
+                </select>
+                <input name="amount" type="number" min={1} required placeholder="Fee (₦)" className="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                <input name="due_date" type="date" className="rounded-xl border border-slate-300 px-2 py-2 text-xs" />
+              </div>
+              <button type="submit" className="rounded-xl bg-[var(--brand-navy)] px-4 py-2 text-xs font-semibold text-white">
+                Add Project Fee to Contribution
               </button>
             </form>
           </div>
@@ -178,12 +207,28 @@ async function AdminAccountsContent() {
             <div className="mt-3 space-y-2 text-xs">
               {(payments ?? []).map((p) => {
                 const payer = p.profiles as { full_name?: string } | null;
+                const schoolPayer = p.schools as { name?: string } | null;
                 return (
                   <div key={p.id} className="rounded-lg border border-slate-100 bg-slate-50 p-2.5 space-y-1.5">
                     <div className="flex justify-between">
-                      <span className="font-semibold">{payer?.full_name} · #{p.receipt_no}</span>
-                      <span>₦{Number(p.amount).toLocaleString()} ({p.status})</span>
+                      <span className="font-semibold">
+                        {payer?.full_name ?? schoolPayer?.name ?? 'Payer'} · #{p.receipt_no}
+                      </span>
+                      <span>₦{Number(p.amount).toLocaleString()} ({p.status.replace('_', ' ')})</span>
                     </div>
+                    {p.receipt_url && (
+                      <a href={p.receipt_url} target="_blank" rel="noreferrer" className="inline-block text-[11px] font-semibold text-[var(--brand-green)] underline">
+                        View Uploaded Receipt
+                      </a>
+                    )}
+                    {p.status === 'pending_verification' && (
+                      <form action={verifySchoolPaymentAction}>
+                        <input type="hidden" name="payment_id" value={p.id} />
+                        <button type="submit" className="rounded bg-[var(--brand-green)] px-2 py-0.5 font-semibold text-white">
+                          Verify &amp; Record Payment
+                        </button>
+                      </form>
+                    )}
                     {p.status === 'recorded' && (
                       <form action={reversePaymentAction} className="flex gap-1.5">
                         <input type="hidden" name="payment_id" value={p.id} />

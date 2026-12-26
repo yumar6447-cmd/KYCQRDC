@@ -23,7 +23,7 @@ async function MemberReportsContent() {
     .from('executive_reports')
     .select('*, roles_and_offices ( name_en )')
     .eq('shared_with_members', true)
-    .in('status', ['submitted', 'reviewed'])
+    .eq('status', 'reviewed')
     .order('created_at', { ascending: false });
 
   return (

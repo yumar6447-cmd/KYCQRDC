@@ -7,6 +7,8 @@ import {
   approveApplicationAction,
   rejectApplicationAction,
   updateMemberStatusAction,
+  updateMembershipNoAction,
+  adminChangePasswordAction,
 } from './actions';
 
 async function MembersAdminContent() {
@@ -33,13 +35,13 @@ async function MembersAdminContent() {
       .order('created_at', { ascending: true }),
     supabase
       .from('profiles')
-      .select('id, full_name, membership_no, email, phone, status, role_type')
+      .select('id, user_id, full_name, membership_no, email, phone, status, role_type')
       .order('created_at', { ascending: false })
-      .limit(50),
+      .limit(100),
   ]);
 
   return (
-    <PortalShell title="Member Applications & Records" roleBadge="Super Admin" userName={profile.full_name}>
+    <PortalShell title="Members, Schools & Login Credentials" roleBadge="Super Admin" userName={profile.full_name}>
       <div className="mb-4">
         <Link href="/admin" className="text-xs font-semibold text-[var(--brand-green)] hover:underline">
           ← Back to Admin Dashboard
@@ -102,14 +104,20 @@ async function MembersAdminContent() {
         </section>
 
         <section className="rounded-2xl border border-slate-200 bg-white p-6">
-          <h2 className="text-base font-bold text-slate-900">Registered Members</h2>
+          <h2 className="text-base font-bold text-slate-900">
+            All Accounts (Members, Executives &amp; Schools) — IDs, Status &amp; Password Reset
+          </h2>
+          <p className="mt-1 text-xs text-slate-500">
+            View login emails, update Member ID numbers, set/change login passwords (min 8 chars), and manage status.
+          </p>
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-200 text-slate-500">
                   <th className="py-2 pr-3">ID No.</th>
-                  <th className="py-2 pr-3">Name</th>
-                  <th className="py-2 pr-3">Email</th>
+                  <th className="py-2 pr-3">Name &amp; Role</th>
+                  <th className="py-2 pr-3">Login Email</th>
+                  <th className="py-2 pr-3">Set / Change Password</th>
                   <th className="py-2 pr-3">Status</th>
                   <th className="py-2">Actions</th>
                 </tr>
@@ -117,12 +125,48 @@ async function MembersAdminContent() {
               <tbody className="divide-y divide-slate-100">
                 {(members ?? []).map((m) => (
                   <tr key={m.id}>
-                    <td className="py-2.5 pr-3 font-mono">{m.membership_no ?? '—'}</td>
-                    <td className="py-2.5 pr-3 font-semibold text-slate-900">{m.full_name}</td>
-                    <td className="py-2.5 pr-3 text-slate-600">{m.email}</td>
+                    <td className="py-2.5 pr-3">
+                      <form action={updateMembershipNoAction} className="flex items-center gap-1">
+                        <input type="hidden" name="profile_id" value={m.id} />
+                        <input
+                          name="membership_no"
+                          defaultValue={m.membership_no ?? ''}
+                          placeholder="KYCQRDC-..."
+                          className="w-28 rounded border border-slate-300 px-1.5 py-1 font-mono text-[11px]"
+                        />
+                        <button type="submit" className="rounded bg-slate-100 px-1.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-200">
+                          Save
+                        </button>
+                      </form>
+                    </td>
+                    <td className="py-2.5 pr-3">
+                      <p className="font-semibold text-slate-900">{m.full_name}</p>
+                      <p className="text-[11px] uppercase text-slate-500">{m.role_type.replace('_', ' ')}</p>
+                    </td>
+                    <td className="py-2.5 pr-3 font-mono text-slate-700">{m.email}</td>
+                    <td className="py-2.5 pr-3">
+                      {m.user_id ? (
+                        <form action={adminChangePasswordAction} className="flex items-center gap-1">
+                          <input type="hidden" name="user_id" value={m.user_id} />
+                          <input
+                            name="new_password"
+                            type="text"
+                            minLength={8}
+                            required
+                            placeholder="New password (8+)"
+                            className="w-32 rounded border border-slate-300 px-1.5 py-1 font-mono text-[11px]"
+                          />
+                          <button type="submit" className="rounded bg-[var(--brand-navy)] px-2 py-1 text-[11px] font-semibold text-white">
+                            Set
+                          </button>
+                        </form>
+                      ) : (
+                        <span className="text-slate-400">No auth user</span>
+                      )}
+                    </td>
                     <td className="py-2.5 pr-3 capitalize">{m.status}</td>
                     <td className="py-2.5">
-                      <div className="flex flex-wrap gap-1.5">
+                      <div className="flex flex-wrap gap-1">
                         {m.status !== 'active' && (
                           <form action={updateMemberStatusAction}>
                             <input type="hidden" name="profile_id" value={m.id} />

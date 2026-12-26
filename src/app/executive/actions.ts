@@ -28,7 +28,6 @@ export async function saveExecutiveReportAction(formData: FormData) {
   if (!officeId || !title || !period || !content) return;
 
   const status = actionType === 'submit' ? 'submitted' : 'draft';
-  const sharedWithMembers = isAnnual && status === 'submitted';
 
   await supabase.from('executive_reports').insert({
     author_id: profile.id,
@@ -38,7 +37,7 @@ export async function saveExecutiveReportAction(formData: FormData) {
     is_annual_report: isAnnual,
     content,
     status,
-    shared_with_members: sharedWithMembers,
+    shared_with_members: false,
   });
 
   revalidatePath('/executive');

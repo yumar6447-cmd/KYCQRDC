@@ -53,8 +53,21 @@ export function SchoolRegisterForm({ programs }: { programs: ProgramOption[] }) 
           </p>
 
           {state.success && (
-            <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 space-y-2">
-              <p>{state.success}</p>
+            <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 space-y-3">
+              <p className="font-semibold">{state.success}</p>
+              {state.details && (
+                <div className="rounded-lg border border-emerald-200 bg-white p-3 text-xs space-y-1 text-slate-700">
+                  <p className="font-bold text-slate-900">Submitted School Registration Details:</p>
+                  <p><strong>School Name:</strong> {state.details.name}</p>
+                  <p><strong>Address:</strong> {state.details.address}</p>
+                  <p><strong>Head of School:</strong> {state.details.headName}</p>
+                  <p><strong>Contact Person:</strong> {state.details.contactPerson} ({state.details.phone})</p>
+                  <p><strong>Estimated Students:</strong> {state.details.studentCount}</p>
+                  {state.details.programTitle && (
+                    <p><strong>Program Selected:</strong> {state.details.programTitle} (Pending Admin Acceptance)</p>
+                  )}
+                </div>
+              )}
               {state.credentials && (
                 <div className="rounded-lg border border-emerald-300 bg-white p-3 text-xs space-y-1">
                   <p className="font-bold text-slate-900">School Portal Login Credentials (save these!):</p>
@@ -66,11 +79,6 @@ export function SchoolRegisterForm({ programs }: { programs: ProgramOption[] }) 
                     <span className="text-slate-500">Password:</span>{' '}
                     <span className="font-mono font-semibold text-slate-900">{state.credentials.password}</span>
                   </p>
-                  {state.credentials.programRequested && (
-                    <p className="text-[var(--brand-green)] font-semibold">
-                      Your request to attend the selected program has also been submitted.
-                    </p>
-                  )}
                   <p className="text-amber-800 pt-1">
                     Note: You can sign in at /login under the School tab once Admin approves your registration.
                   </p>

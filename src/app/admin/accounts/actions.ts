@@ -45,6 +45,89 @@ export async function chargeMonthlyDuesAction(formData: FormData) {
 
   revalidatePath('/admin/accounts');
   revalidatePath('/member/accounts');
+  revalidatePath('/member');
+}
+
+export async function chargeProjectContributionAction(formData: FormData) {
+  const ctx = await getActorContext();
+  if (!ctx || ctx.profile.role_type !== 'super_admin') return;
+
+  const programId = String(formData.get('program_id') ?? '');
+  const amount = Number(formData.get('amount') ?? 0);
+  const targetMemberId = String(formData.get('member_profile_id') ?? 'all');
+  const dueDate = String(formData.get('due_date') ?? '');
+  if (!programId || amount <= 0) return;
+
+  const { data: prog } = await ctx.supabase
+    .from('programs')
+    .select('title_en')
+    .eq('id', programId)
+    .maybeSingle();
+
+  const description = `Project Contribution: ${prog?.title_en ?? 'Committee Project'}`;
+
+  if (targetMemberId === 'all') {
+    const { data: members } = await ctx.supabase
+      .from('profiles')
+      .select('id')
+      .eq('status', 'active')
+      .in('role_type', ['member', 'executive', 'super_admin']);
+
+    if (members && members.length > 0) {
+      await ctx.supabase.from('invoices_and_charges').insert(
+        members.map((m) => ({
+          payer_type: 'member',
+          member_profile_id: m.id,
+          program_id: programId,
+          charge_type: 'project_contribution',
+          description,
+          amount,
+          due_date: dueDate || null,
+          created_by: ctx.profile.id,
+        }))
+      );
+    }
+  } else {
+    await ctx.supabase.from('invoices_and_charges').insert({
+      payer_type: 'member',
+      member_profile_id: targetMemberId,
+      program_id: programId,
+      charge_type: 'project_contribution',
+      description,
+      amount,
+      due_date: dueDate || null,
+      created_by: ctx.profile.id,
+    });
+  }
+
+  await writeAuditLog({
+    actorUserId: ctx.user.id,
+    actorProfileId: ctx.profile.id,
+    action: 'charge_project_contribution',
+    targetTable: 'invoices_and_charges',
+    targetId: programId,
+    newData: { amount, targetMemberId },
+  });
+
+  revalidatePath('/admin/accounts');
+  revalidatePath('/member/accounts');
+  revalidatePath('/member');
+}
+
+export async function verifySchoolPaymentAction(formData: FormData) {
+  const ctx = await getActorContext();
+  if (!ctx) return;
+
+  const paymentId = String(formData.get('payment_id') ?? '');
+  if (!paymentId) return;
+
+  await ctx.supabase
+    .from('payments')
+    .update({ status: 'recorded', receiving_officer_id: ctx.profile.id })
+    .eq('id', paymentId);
+
+  revalidatePath('/admin/accounts');
+  revalidatePath('/school');
 }
 
 export async function recordPaymentAction(formData: FormData) {
@@ -88,6 +171,7 @@ export async function recordPaymentAction(formData: FormData) {
 
   revalidatePath('/admin/accounts');
   revalidatePath('/member/accounts');
+  revalidatePath('/member');
 }
 
 export async function reversePaymentAction(formData: FormData) {
@@ -119,6 +203,7 @@ export async function reversePaymentAction(formData: FormData) {
 
   revalidatePath('/admin/accounts');
   revalidatePath('/member/accounts');
+  revalidatePath('/member');
 }
 
 export async function recordExpenseAction(formData: FormData) {
@@ -152,7 +237,6 @@ export async function approveExpenseAction(formData: FormData) {
   const decision = String(formData.get('decision') ?? 'approved');
   if (!expenseId || !['approved', 'rejected'].includes(decision)) return;
 
-  // Enforce maker-checker: approver must not be the recorder
   const { data: exp } = await ctx.supabase
     .from('expenses')
     .select('recorded_by')

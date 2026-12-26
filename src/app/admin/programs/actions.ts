@@ -133,7 +133,13 @@ export async function createProgramAction(formData: FormData) {
   const startDate = String(formData.get('start_date') ?? '');
   const deadline = String(formData.get('registration_deadline') ?? '');
   const baseFee = Number(formData.get('base_fee') ?? 0);
+  const studentFee = Number(formData.get('student_registration_fee') ?? 0);
+  const maxStudentsRaw = String(formData.get('max_students_per_school') ?? '').trim();
+  const minAgeRaw = String(formData.get('min_age') ?? '').trim();
+  const maxAgeRaw = String(formData.get('max_age') ?? '').trim();
+  const allowedClasses = String(formData.get('allowed_classes') ?? '').trim();
   const feeType = String(formData.get('fee_type') ?? 'per_school');
+  const isYearly = formData.get('is_yearly') === 'on';
 
   if (!titleEn) return;
 
@@ -144,7 +150,13 @@ export async function createProgramAction(formData: FormData) {
     start_date: startDate || null,
     registration_deadline: deadline || null,
     base_fee: Number.isFinite(baseFee) ? baseFee : 0,
+    student_registration_fee: Number.isFinite(studentFee) ? studentFee : 0,
+    max_students_per_school: maxStudentsRaw ? Number(maxStudentsRaw) : null,
+    min_age: minAgeRaw ? Number(minAgeRaw) : null,
+    max_age: maxAgeRaw ? Number(maxAgeRaw) : null,
+    allowed_classes: allowedClasses || null,
     fee_type: feeType,
+    is_yearly: isYearly,
     school_discount_pct: 30,
     is_published: true,
     created_by: ctx.profile.id,
@@ -152,6 +164,38 @@ export async function createProgramAction(formData: FormData) {
 
   revalidatePath('/admin/programs');
   revalidatePath('/programs');
+  revalidatePath('/school-register');
+}
+
+export async function removeProgramAction(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  if (!ctx) return;
+
+  const programId = String(formData.get('program_id') ?? '');
+  if (!programId) return;
+
+  await ctx.supabase.from('programs').delete().eq('id', programId);
+
+  revalidatePath('/admin/programs');
+  revalidatePath('/programs');
+  revalidatePath('/school-register');
+}
+
+export async function toggleSchoolDiscountAction(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  if (!ctx) return;
+
+  const schoolId = String(formData.get('school_id') ?? '');
+  const enable = formData.get('has_system_discount') === 'true';
+  if (!schoolId) return;
+
+  await ctx.supabase
+    .from('schools')
+    .update({ has_system_discount: enable })
+    .eq('id', schoolId);
+
+  revalidatePath('/admin/programs');
+  revalidatePath('/school');
 }
 
 export async function decideSchoolProgramRequestAction(formData: FormData) {
@@ -160,12 +204,16 @@ export async function decideSchoolProgramRequestAction(formData: FormData) {
 
   const reqId = String(formData.get('request_id') ?? '');
   const status = String(formData.get('status') ?? '');
+  const totalAmountRaw = String(formData.get('assigned_total_amount') ?? '').trim();
+  const maxStudentsRaw = String(formData.get('max_students_override') ?? '').trim();
   if (!reqId || !['accepted', 'rejected'].includes(status)) return;
 
   await ctx.supabase
     .from('school_program_requests')
     .update({
       status,
+      assigned_total_amount: totalAmountRaw ? Number(totalAmountRaw) : null,
+      max_students_override: maxStudentsRaw ? Number(maxStudentsRaw) : null,
       reviewed_by: ctx.profile.id,
       reviewed_at: new Date().toISOString(),
     })

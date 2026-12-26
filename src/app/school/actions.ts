@@ -3,6 +3,8 @@
 import { revalidatePath } from 'next/cache';
 import * as XLSX from 'xlsx';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { validateStrongPassword } from '@/lib/auth/password';
 
 export async function requestJoinProgramAction(formData: FormData) {
   if (!isSupabaseConfigured()) return;
@@ -46,10 +48,11 @@ export async function registerSingleStudentAction(formData: FormData) {
   const programId = String(formData.get('program_id') ?? '');
   const studentName = String(formData.get('student_name') ?? '').trim();
   const gender = String(formData.get('gender') ?? '').trim().toLowerCase();
-  const ageOrClass = String(formData.get('age_or_class') ?? '').trim();
+  const studentAge = Number(formData.get('student_age') ?? 0);
+  const studentClass = String(formData.get('student_class') ?? '').trim();
   const subjectName = String(formData.get('subject_name') ?? '').trim();
 
-  if (!programId || !studentName || !['male', 'female'].includes(gender) || !ageOrClass || !subjectName) {
+  if (!programId || !studentName || !['male', 'female'].includes(gender) || !studentAge || !studentClass || !subjectName) {
     return;
   }
 
@@ -63,19 +66,47 @@ export async function registerSingleStudentAction(formData: FormData) {
   // Server-side gate: verify school's program request is accepted
   const { data: req } = await supabase
     .from('school_program_requests')
-    .select('status')
+    .select('status, max_students_override')
     .eq('school_id', school.id)
     .eq('program_id', programId)
     .maybeSingle();
 
   if (!req || req.status !== 'accepted') return;
 
+  // Enforce program limits (age, class, max students)
+  const { data: prog } = await supabase
+    .from('programs')
+    .select('max_students_per_school, min_age, max_age, allowed_classes')
+    .eq('id', programId)
+    .maybeSingle();
+
+  if (prog) {
+    if (prog.min_age && studentAge < prog.min_age) return;
+    if (prog.max_age && studentAge > prog.max_age) return;
+    if (prog.allowed_classes) {
+      const allowed = prog.allowed_classes.split(',').map((c: string) => c.trim().toLowerCase()).filter(Boolean);
+      if (allowed.length > 0 && !allowed.includes(studentClass.toLowerCase())) return;
+    }
+
+    const maxStudents = req.max_students_override ?? prog.max_students_per_school;
+    if (maxStudents) {
+      const { count } = await supabase
+        .from('program_students')
+        .select('*', { count: 'exact', head: true })
+        .eq('school_id', school.id)
+        .eq('program_id', programId);
+      if ((count ?? 0) >= maxStudents) return;
+    }
+  }
+
   await supabase.from('program_students').insert({
     school_id: school.id,
     program_id: programId,
     student_name: studentName,
     gender,
-    age_or_class: ageOrClass,
+    student_age: studentAge,
+    student_class: studentClass,
+    age_or_class: `${studentAge} yrs / ${studentClass}`,
     subject_name: subjectName,
   });
 
@@ -120,7 +151,9 @@ export async function importStudentsExcelAction(formData: FormData) {
       const name = String(r.name ?? r.student_name ?? r.Name ?? '').trim();
       const genderRaw = String(r.gender ?? r.Gender ?? '').trim().toLowerCase();
       const gender = genderRaw === 'female' || genderRaw === 'f' ? 'female' : 'male';
-      const ageOrClass = String(r.age_or_class ?? r.class ?? r.age ?? r.Class ?? r.Age ?? '').trim();
+      const ageVal = Number(r.age ?? r.student_age ?? r.Age ?? 0);
+      const classVal = String(r.class ?? r.student_class ?? r.Class ?? '').trim();
+      const ageOrClass = String(r.age_or_class ?? (ageVal && classVal ? `${ageVal} yrs / ${classVal}` : classVal || ageVal)).trim();
       const subjectName = String(r.subject ?? r.subject_name ?? r.Subject ?? '').trim();
       if (!name || !ageOrClass || !subjectName) return null;
       return {
@@ -128,6 +161,8 @@ export async function importStudentsExcelAction(formData: FormData) {
         program_id: programId,
         student_name: name,
         gender,
+        student_age: ageVal > 0 ? ageVal : null,
+        student_class: classVal || null,
         age_or_class: ageOrClass,
         subject_name: subjectName,
       };
@@ -137,6 +172,121 @@ export async function importStudentsExcelAction(formData: FormData) {
   if (toInsert.length > 0) {
     await supabase.from('program_students').insert(toInsert);
   }
+
+  revalidatePath('/school');
+}
+
+export async function uploadSchoolReceiptAction(formData: FormData) {
+  if (!isSupabaseConfigured()) return;
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+
+  const { data: school } = await supabase
+    .from('schools')
+    .select('id, status')
+    .eq('user_id', user.id)
+    .maybeSingle();
+  if (!school || school.status !== 'approved') return;
+
+  const programId = String(formData.get('program_id') ?? '').trim();
+  const amount = Number(formData.get('amount') ?? 0);
+  const method = String(formData.get('method') ?? 'bank_transfer');
+  const reference = String(formData.get('reference') ?? '').trim();
+  const receiptFile = formData.get('receipt_file') as File | null;
+
+  if (!amount || amount <= 0 || !reference) return;
+
+  let receiptUrl: string | null = null;
+  const admin = createAdminClient();
+  if (receiptFile && receiptFile.size > 0 && receiptFile.size <= 5 * 1024 * 1024) {
+    const storageClient = admin ?? supabase;
+    const ext = receiptFile.name.split('.').pop() ?? 'jpg';
+    const path = `school-receipts/${school.id}-${Date.now()}.${ext}`;
+    const { error: upErr } = await storageClient.storage
+      .from('receipts')
+      .upload(path, receiptFile, { contentType: receiptFile.type, upsert: false });
+
+    if (!upErr) {
+      const { data: pub } = storageClient.storage.from('receipts').getPublicUrl(path);
+      receiptUrl = pub.publicUrl;
+    }
+  }
+
+  const receiptNo = `SCH-${Date.now().toString(36).toUpperCase()}`;
+
+  await supabase.from('payments').insert({
+    payer_type: 'school',
+    school_id: school.id,
+    program_id: programId || null,
+    amount,
+    method: method === 'cash' ? 'cash' : 'bank_transfer',
+    reference,
+    receipt_no: receiptNo,
+    receipt_url: receiptUrl,
+    status: 'pending_verification',
+  });
+
+  revalidatePath('/school');
+  revalidatePath('/admin/accounts');
+}
+
+export async function updateSchoolProfileAction(formData: FormData) {
+  if (!isSupabaseConfigured()) return;
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+
+  const name = String(formData.get('name') ?? '').trim();
+  const address = String(formData.get('address') ?? '').trim();
+  const headName = String(formData.get('head_name') ?? '').trim();
+  const contactPerson = String(formData.get('contact_person') ?? '').trim();
+  const phone = String(formData.get('phone') ?? '').trim();
+  const email = String(formData.get('email') ?? '').trim().toLowerCase();
+  const newPassword = String(formData.get('new_password') ?? '');
+
+  if (!name || !address || !headName || !contactPerson || !phone || !email) return;
+
+  if (newPassword) {
+    const pwErr = validateStrongPassword(newPassword);
+    if (pwErr) return;
+  }
+
+  const admin = createAdminClient();
+  if (email !== user.email?.toLowerCase() || newPassword) {
+    if (admin) {
+      await admin.auth.admin.updateUserById(user.id, {
+        ...(email !== user.email?.toLowerCase() ? { email, email_confirm: true } : {}),
+        ...(newPassword ? { password: newPassword } : {}),
+      });
+    } else {
+      await supabase.auth.updateUser({
+        ...(email !== user.email?.toLowerCase() ? { email } : {}),
+        ...(newPassword ? { password: newPassword } : {}),
+      });
+    }
+  }
+
+  await supabase
+    .from('schools')
+    .update({
+      name,
+      address,
+      head_name: headName,
+      contact_person: contactPerson,
+      phone,
+      email,
+    })
+    .eq('user_id', user.id);
+
+  await supabase
+    .from('profiles')
+    .update({ full_name: name, email, phone, address })
+    .eq('user_id', user.id);
 
   revalidatePath('/school');
 }
