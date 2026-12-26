@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
-import { AlertTriangle, ClipboardList, FileText, Users } from 'lucide-react';
+import { AlertTriangle, ClipboardList, FileText } from 'lucide-react';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { PortalShell } from '@/components/PortalShell';
 import { saveExecutiveReportAction, updateTaskStatusAction } from './actions';
@@ -21,6 +21,9 @@ async function ExecutiveContent() {
     .maybeSingle();
 
   if (!profile) redirect('/login');
+  if (!['executive', 'super_admin'].includes(profile.role_type)) {
+    redirect('/member');
+  }
 
   const [{ data: tenures }, { data: tasks }, { data: reports }] = await Promise.all([
     supabase
@@ -39,6 +42,10 @@ async function ExecutiveContent() {
       .eq('author_id', profile.id)
       .order('created_at', { ascending: false }),
   ]);
+
+  if (profile.role_type !== 'super_admin' && (!tenures || tenures.length === 0)) {
+    redirect('/member');
+  }
 
   const now = new Date();
   const expiringTenures = (tenures ?? []).filter((t) => {

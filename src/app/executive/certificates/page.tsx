@@ -15,10 +15,24 @@ async function ExecutiveCertificatesContent() {
 
   const { data: profile } = await supabase
     .from('profiles')
-    .select('full_name, role_type')
+    .select('id, full_name, role_type')
     .eq('user_id', user.id)
     .maybeSingle();
   if (!profile) redirect('/login');
+  if (!['executive', 'super_admin'].includes(profile.role_type)) {
+    redirect('/member');
+  }
+
+  if (profile.role_type !== 'super_admin') {
+    const { count } = await supabase
+      .from('office_tenures')
+      .select('*', { count: 'exact', head: true })
+      .eq('profile_id', profile.id)
+      .eq('is_active', true);
+    if (!count || count === 0) {
+      redirect('/member');
+    }
+  }
 
   const [{ data: programs }, { data: students }] = await Promise.all([
     supabase.from('programs').select('id, title_en').order('created_at', { ascending: false }),
