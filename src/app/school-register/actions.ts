@@ -1,11 +1,17 @@
 'use server';
 
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { generateStrongPassword } from '@/lib/auth/password';
 import { sendEmail } from '@/lib/email/resend';
 
 export interface SchoolRegState {
   success?: string;
   error?: string;
+  credentials?: {
+    email: string;
+    password: string;
+  };
 }
 
 export async function submitSchoolRegistrationAction(
@@ -29,19 +35,61 @@ export async function submitSchoolRegistrationAction(
   }
 
   const supabase = await createClient();
-  const { error } = await supabase.from('schools').insert({
-    name,
-    address,
-    head_name: headName,
-    contact_person: contactPerson,
-    phone,
-    email,
-    student_count_estimate: Number.isFinite(count) ? count : 0,
-    status: 'pending',
-  });
+  const { data: schoolRow, error } = await supabase
+    .from('schools')
+    .insert({
+      name,
+      address,
+      head_name: headName,
+      contact_person: contactPerson,
+      phone,
+      email,
+      student_count_estimate: Number.isFinite(count) ? count : 0,
+      status: 'pending',
+    })
+    .select('id')
+    .single();
 
-  if (error) {
+  if (error || !schoolRow) {
     return { error: 'Could not submit school registration. Please try again.' };
+  }
+
+  let generatedPassword: string | null = null;
+  const admin = createAdminClient();
+  if (admin) {
+    generatedPassword = generateStrongPassword();
+    const { data: createdUser } = await admin.auth.admin.createUser({
+      email,
+      password: generatedPassword,
+      email_confirm: true,
+      user_metadata: { full_name: name },
+    });
+
+    if (createdUser?.user?.id) {
+      const { data: prof } = await admin
+        .from('profiles')
+        .upsert(
+          {
+            user_id: createdUser.user.id,
+            role_type: 'school',
+            full_name: name,
+            email,
+            phone,
+            address,
+            status: 'pending',
+          },
+          { onConflict: 'user_id' }
+        )
+        .select('id')
+        .single();
+
+      await admin
+        .from('schools')
+        .update({ user_id: createdUser.user.id, profile_id: prof?.id ?? null })
+        .eq('id', schoolRow.id);
+    } else {
+      generatedPassword = null;
+    }
   }
 
   await sendEmail({
@@ -51,6 +99,7 @@ export async function submitSchoolRegistrationAction(
   });
 
   return {
-    success: 'School registration submitted and pending approval. A confirmation email has been sent.',
+    success: 'School registration submitted and pending Admin approval. A confirmation email has been sent.',
+    credentials: generatedPassword ? { email, password: generatedPassword } : undefined,
   };
 }

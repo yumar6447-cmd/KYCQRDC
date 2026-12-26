@@ -2,11 +2,16 @@
 
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { generateStrongPassword } from '@/lib/auth/password';
 import { sendEmail, buildApplicationReceivedEmail } from '@/lib/email/resend';
 
 export interface ApplyState {
   success?: string;
   error?: string;
+  credentials?: {
+    email: string;
+    password: string;
+  };
 }
 
 const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
@@ -102,11 +107,47 @@ export async function submitMemberApplicationAction(
     return { error: 'Could not submit application. Please check your details and try again.' };
   }
 
+  let generatedPassword: string | null = null;
+  const admin = createAdminClient();
+  if (admin) {
+    generatedPassword = generateStrongPassword();
+    const { data: createdUser } = await admin.auth.admin.createUser({
+      email,
+      password: generatedPassword,
+      email_confirm: true,
+      user_metadata: { full_name: fullName },
+    });
+
+    if (createdUser?.user?.id) {
+      await admin.from('profiles').upsert(
+        {
+          user_id: createdUser.user.id,
+          role_type: 'member',
+          full_name: fullName,
+          photo_url: photoUrl,
+          phone,
+          email,
+          address,
+          dob,
+          gender,
+          is_under_18: isUnder18,
+          guardian_name: isUnder18 ? guardianName : null,
+          guardian_contact: isUnder18 ? guardianPhone : null,
+          status: 'pending',
+        },
+        { onConflict: 'user_id' }
+      );
+    } else {
+      generatedPassword = null;
+    }
+  }
+
   const mail = buildApplicationReceivedEmail(fullName);
   await sendEmail({ to: email, subject: mail.subject, html: mail.html });
 
   return {
     success:
-      'Your application has been submitted and is pending review. A confirmation email has been sent.',
+      'Your application has been submitted and is pending Admin approval. A confirmation email has been sent.',
+    credentials: generatedPassword ? { email, password: generatedPassword } : undefined,
   };
 }

@@ -125,6 +125,21 @@ export async function signInAction(
     return { error: 'This account does not have Super Admin access.' };
   }
 
+  if (selectedRole === 'executive' && !['executive', 'super_admin'].includes(profile.role_type)) {
+    await supabase.auth.signOut();
+    return { error: 'This account is not appointed as an Executive.' };
+  }
+
+  if (selectedRole === 'school' && !['school', 'super_admin'].includes(profile.role_type)) {
+    await supabase.auth.signOut();
+    return { error: 'This account is not registered as a School.' };
+  }
+
+  if (selectedRole === 'member' && profile.role_type === 'school') {
+    await supabase.auth.signOut();
+    return { error: 'School accounts must sign in using the School tab.' };
+  }
+
   await recordLoginAttempt(email, true, ip);
   await writeAuditLog({
     actorUserId: data.user.id,
@@ -135,7 +150,7 @@ export async function signInAction(
     ipAddress: ip,
   });
 
-  if (profile.role_type === 'super_admin') {
+  if (selectedRole === 'super_admin' && profile.role_type === 'super_admin') {
     const { data: factors } = await supabase.auth.mfa.listFactors();
     const totp = factors?.totp?.find((f) => f.status === 'verified');
     if (!totp) {
@@ -152,7 +167,7 @@ export async function signInAction(
     }
   }
 
-  redirect(getDashboardForRole(profile.role_type));
+  redirect(getDashboardForRole(selectedRole));
 }
 
 export async function verifyMfaAction(

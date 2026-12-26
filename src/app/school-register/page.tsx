@@ -31,8 +31,24 @@ export default function SchoolRegisterPage() {
           </p>
 
           {state.success && (
-            <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3.5 text-sm text-emerald-800">
-              {state.success}
+            <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 space-y-2">
+              <p>{state.success}</p>
+              {state.credentials && (
+                <div className="rounded-lg border border-emerald-300 bg-white p-3 text-xs space-y-1">
+                  <p className="font-bold text-slate-900">School Portal Login Credentials (save these!):</p>
+                  <p>
+                    <span className="text-slate-500">Email / Gmail:</span>{' '}
+                    <span className="font-mono font-semibold text-slate-900">{state.credentials.email}</span>
+                  </p>
+                  <p>
+                    <span className="text-slate-500">Generated Strong Password:</span>{' '}
+                    <span className="font-mono font-semibold text-slate-900">{state.credentials.password}</span>
+                  </p>
+                  <p className="text-amber-800 pt-1">
+                    Note: You can sign in at /login under the School tab once Admin approves your registration.
+                  </p>
+                </div>
+              )}
             </div>
           )}
           {state.error && (
