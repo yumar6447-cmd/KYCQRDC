@@ -77,12 +77,33 @@ export async function signInAction(
   }
 
   const admin = createAdminClient();
-  const profileClient = admin ?? supabase;
-  const { data: profile, error: profileErr } = await profileClient
-    .from('profiles')
-    .select('id, role_type, status')
-    .eq('user_id', data.user.id)
-    .maybeSingle();
+  let profile: { id: string; role_type: string; status: string } | null = null;
+  let profileErr: { message: string } | null = null;
+
+  if (admin) {
+    const res = await admin
+      .from('profiles')
+      .select('id, role_type, status')
+      .eq('user_id', data.user.id)
+      .maybeSingle();
+    profile = res.data;
+    profileErr = res.error;
+  }
+
+  // Fallback to authenticated user session if admin client is missing or misconfigured
+  if (!profile) {
+    const res = await supabase
+      .from('profiles')
+      .select('id, role_type, status')
+      .eq('user_id', data.user.id)
+      .maybeSingle();
+    if (res.data) {
+      profile = res.data;
+      profileErr = null;
+    } else if (!profileErr) {
+      profileErr = res.error;
+    }
+  }
 
   if (profileErr) {
     await supabase.auth.signOut();
