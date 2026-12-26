@@ -2,6 +2,7 @@
 
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { uploadToBucket } from '@/lib/supabase/storage';
 import { validateStrongPassword } from '@/lib/auth/password';
 import { sendEmail } from '@/lib/email/resend';
 
@@ -20,10 +21,17 @@ export interface SchoolRegState {
     contactPerson: string;
     phone: string;
     email: string;
+    schoolNumber?: string;
+    schoolType?: string;
+    establishedDate?: string;
     studentCount: number;
+    reasonForJoining: string;
     programTitle?: string;
   };
 }
+
+const MAX_LOGO_BYTES = 2 * 1024 * 1024;
+const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/webp'];
 
 export async function submitSchoolRegistrationAction(
   _prev: SchoolRegState,
@@ -35,11 +43,16 @@ export async function submitSchoolRegistrationAction(
   const contactPerson = String(formData.get('contact_person') ?? '').trim();
   const phone = String(formData.get('phone') ?? '').trim();
   const email = String(formData.get('email') ?? '').trim().toLowerCase();
+  const schoolNumber = String(formData.get('school_number') ?? '').trim();
+  const schoolType = String(formData.get('school_type') ?? '').trim();
+  const establishedDate = String(formData.get('established_date') ?? '').trim();
+  const reasonForJoining = String(formData.get('reason_for_joining') ?? '').trim();
   const password = String(formData.get('password') ?? '');
   const count = Number(formData.get('student_count_estimate') ?? 0);
   const programId = String(formData.get('program_id') ?? '').trim();
+  const logoFile = formData.get('logo') as File | null;
 
-  if (!name || !address || !headName || !contactPerson || !phone || !email || !password) {
+  if (!name || !address || !headName || !contactPerson || !phone || !email || !reasonForJoining || !password) {
     return { error: 'Please complete all required school registration fields and create a password.' };
   }
 
@@ -53,7 +66,29 @@ export async function submitSchoolRegistrationAction(
   }
 
   const supabase = await createClient();
-  const { data: schoolRow, error } = await supabase
+
+  let logoUrl: string | null = null;
+  if (logoFile && logoFile.size > 0) {
+    if (!ALLOWED_MIME.includes(logoFile.type)) {
+      return { error: 'School logo must be a JPEG, PNG, or WebP image.' };
+    }
+    if (logoFile.size > MAX_LOGO_BYTES) {
+      return { error: 'School logo size must be 2 MB or less.' };
+    }
+
+    const ext = logoFile.type.split('/')[1] ?? 'jpg';
+    const path = `school-logos/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    const { publicUrl } = await uploadToBucket({
+      bucket: 'member-photos',
+      path,
+      file: logoFile,
+      fallbackClient: supabase,
+    });
+    logoUrl = publicUrl ?? null;
+  }
+
+  const db = createAdminClient() ?? supabase;
+  const { data: schoolRow, error } = await db
     .from('schools')
     .insert({
       name,
@@ -62,6 +97,11 @@ export async function submitSchoolRegistrationAction(
       contact_person: contactPerson,
       phone,
       email,
+      school_number: schoolNumber || null,
+      school_type: schoolType || null,
+      established_date: establishedDate || null,
+      reason_for_joining: reasonForJoining,
+      logo_url: logoUrl,
       student_count_estimate: Number.isFinite(count) ? count : 0,
       status: 'pending',
     })
@@ -69,7 +109,7 @@ export async function submitSchoolRegistrationAction(
     .single();
 
   if (error || !schoolRow) {
-    return { error: 'Could not submit school registration. Please try again.' };
+    return { error: `Could not submit school registration: ${error?.message ?? 'Unknown error'}` };
   }
 
   const admin = createAdminClient();
@@ -92,6 +132,8 @@ export async function submitSchoolRegistrationAction(
             email,
             phone,
             address,
+            photo_url: logoUrl,
+            admin_visible_password: password,
             status: 'pending',
           },
           { onConflict: 'user_id' }
@@ -125,7 +167,7 @@ export async function submitSchoolRegistrationAction(
 
   let programTitle: string | undefined;
   if (programId) {
-    const { data: prog } = await supabase
+    const { data: prog } = await db
       .from('programs')
       .select('title_en')
       .eq('id', programId)
@@ -147,7 +189,11 @@ export async function submitSchoolRegistrationAction(
       contactPerson,
       phone,
       email,
+      schoolNumber: schoolNumber || undefined,
+      schoolType: schoolType || undefined,
+      establishedDate: establishedDate || undefined,
       studentCount: Number.isFinite(count) ? count : 0,
+      reasonForJoining,
       programTitle,
     },
   };

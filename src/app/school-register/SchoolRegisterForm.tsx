@@ -49,7 +49,7 @@ export function SchoolRegisterForm({ programs }: { programs: ProgramOption[] }) 
             <h1 className="text-2xl font-extrabold text-slate-900">New School Registration</h1>
           </div>
           <p className="mt-1 text-sm text-slate-600">
-            Enter your school information, create a strong password, and choose a program to attend (30% school discount applies).
+            Register your school under KYCQRDC. Complete your school details, upload your school logo, create a strong password, and select a program to attend.
           </p>
 
           {state.success && (
@@ -59,10 +59,14 @@ export function SchoolRegisterForm({ programs }: { programs: ProgramOption[] }) 
                 <div className="rounded-lg border border-emerald-200 bg-white p-3 text-xs space-y-1 text-slate-700">
                   <p className="font-bold text-slate-900">Submitted School Registration Details:</p>
                   <p><strong>School Name:</strong> {state.details.name}</p>
+                  {state.details.schoolType && <p><strong>School Type:</strong> {state.details.schoolType}</p>}
+                  {state.details.schoolNumber && <p><strong>School Number:</strong> {state.details.schoolNumber}</p>}
+                  {state.details.establishedDate && <p><strong>Established Date:</strong> {state.details.establishedDate}</p>}
                   <p><strong>Address:</strong> {state.details.address}</p>
                   <p><strong>Head of School:</strong> {state.details.headName}</p>
                   <p><strong>Contact Person:</strong> {state.details.contactPerson} ({state.details.phone})</p>
                   <p><strong>Estimated Students:</strong> {state.details.studentCount}</p>
+                  <p><strong>Reason for Joining:</strong> {state.details.reasonForJoining}</p>
                   {state.details.programTitle && (
                     <p><strong>Program Selected:</strong> {state.details.programTitle} (Pending Admin Acceptance)</p>
                   )}
@@ -93,11 +97,53 @@ export function SchoolRegisterForm({ programs }: { programs: ProgramOption[] }) 
           )}
 
           <form action={dispatch} className="mt-6 space-y-4">
-            <div>
-              <label htmlFor="name" className="block text-sm font-medium text-slate-700">
-                School Name *
-              </label>
-              <input id="name" name="name" required className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm" />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="name" className="block text-sm font-medium text-slate-700">
+                  School Name *
+                </label>
+                <input id="name" name="name" required className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm" />
+              </div>
+              <div>
+                <label htmlFor="logo" className="block text-sm font-medium text-slate-700">
+                  School Logo / Badge (JPEG/PNG, max 2MB)
+                </label>
+                <input
+                  id="logo"
+                  name="logo"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="mt-1 block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-50 file:px-3 file:py-1.5 file:font-semibold file:text-[var(--brand-green)]"
+                />
+              </div>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div>
+                <label htmlFor="school_type" className="block text-sm font-medium text-slate-700">
+                  School Category
+                </label>
+                <select id="school_type" name="school_type" className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm bg-white">
+                  <option value="">Select...</option>
+                  <option value="Islamiyya">Islamiyya</option>
+                  <option value="Tahfiz">Tahfiz</option>
+                  <option value="Nursery & Primary">Nursery &amp; Primary</option>
+                  <option value="Secondary">Secondary</option>
+                  <option value="Combined">Combined</option>
+                </select>
+              </div>
+              <div>
+                <label htmlFor="school_number" className="block text-sm font-medium text-slate-700">
+                  School Number / Reg Code
+                </label>
+                <input id="school_number" name="school_number" className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm" />
+              </div>
+              <div>
+                <label htmlFor="established_date" className="block text-sm font-medium text-slate-700">
+                  Date Established
+                </label>
+                <input id="established_date" name="established_date" type="date" className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm" />
+              </div>
             </div>
 
             <div>
@@ -125,7 +171,7 @@ export function SchoolRegisterForm({ programs }: { programs: ProgramOption[] }) 
             <div className="grid gap-4 sm:grid-cols-3">
               <div>
                 <label htmlFor="phone" className="block text-sm font-medium text-slate-700">
-                  Phone *
+                  Phone Number *
                 </label>
                 <input id="phone" name="phone" required className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm" />
               </div>
@@ -141,6 +187,19 @@ export function SchoolRegisterForm({ programs }: { programs: ProgramOption[] }) 
                 </label>
                 <input id="student_count_estimate" name="student_count_estimate" type="number" min={1} required className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm" />
               </div>
+            </div>
+
+            <div>
+              <label htmlFor="reason_for_joining" className="block text-sm font-medium text-slate-700">
+                Reason for Joining KYCQRDC / About Your School *
+              </label>
+              <textarea
+                id="reason_for_joining"
+                name="reason_for_joining"
+                rows={3}
+                required
+                className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
+              />
             </div>
 
             <div>

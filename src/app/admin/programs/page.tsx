@@ -180,10 +180,20 @@ async function AdminProgramsContent() {
             <div className="mt-3 space-y-3">
               {(pendingSchools ?? []).map((s) => (
                 <div key={s.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs space-y-2">
-                  <p className="font-bold text-slate-900">{s.name}</p>
+                  <p className="font-bold text-slate-900">
+                    {s.name} {s.school_type ? `(${s.school_type})` : ''}
+                  </p>
                   <p className="text-slate-600">
                     Head: {s.head_name} · Contact: {s.contact_person} ({s.phone}) · {s.email}
                   </p>
+                  <p className="text-slate-600">
+                    Address: {s.address} · Students: {s.student_count_estimate}
+                    {s.school_number ? ` · Reg No: ${s.school_number}` : ''}
+                    {s.established_date ? ` · Est: ${s.established_date}` : ''}
+                  </p>
+                  {s.reason_for_joining && (
+                    <p className="text-slate-700 italic">&ldquo;{s.reason_for_joining}&rdquo;</p>
+                  )}
                   <div className="flex flex-wrap gap-2">
                     <form action={decideSchoolAction}>
                       <input type="hidden" name="school_id" value={s.id} />
