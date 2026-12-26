@@ -7,6 +7,7 @@ import { BankAccountCard } from '@/components/BankAccountCard';
 import {
   chargeMonthlyDuesAction,
   chargeProjectContributionAction,
+  chargePenaltyOrOtherFeeAction,
   verifySchoolPaymentAction,
   recordPaymentAction,
   reversePaymentAction,
@@ -35,6 +36,7 @@ async function AdminAccountsContent() {
     { data: summaryRows },
     { data: members },
     { data: programs },
+    { data: charges },
     { data: payments },
     { data: expenses },
     { data: notes },
@@ -42,12 +44,21 @@ async function AdminAccountsContent() {
   ] = await Promise.all([
     supabase.rpc('get_committee_financial_summary'),
     supabase.from('profiles').select('id, full_name, membership_no').eq('status', 'active').order('full_name'),
-    supabase.from('programs').select('id, title_en').order('created_at', { ascending: false }),
+    supabase.from('programs').select('id, title_en, program_type').order('created_at', { ascending: false }),
+    supabase
+      .from('invoices_and_charges')
+      .select('id, charge_type, description, amount, due_date, status, profiles!invoices_and_charges_member_profile_id_fkey ( full_name )')
+      .in('charge_type', ['project_contribution', 'program_fee', 'fine', 'other_fee'])
+      .order('created_at', { ascending: false })
+      .limit(30),
     supabase.from('payments').select('*, profiles!payments_member_profile_id_fkey ( full_name ), schools ( name )').order('created_at', { ascending: false }).limit(25),
     supabase.from('expenses').select('*').order('created_at', { ascending: false }).limit(20),
     supabase.from('audit_notes').select('*').order('created_at', { ascending: false }).limit(10),
     supabase.from('system_settings').select('value').eq('key', 'paystack_enabled').maybeSingle(),
   ]);
+
+  const projectItems = (programs ?? []).filter((pr) => pr.program_type === 'project');
+  const programItems = (programs ?? []).filter((pr) => pr.program_type !== 'project');
 
   const summary = (summaryRows?.[0] as { total_income?: number; total_spent?: number; current_balance?: number } | undefined) ?? {
     total_income: 0,
@@ -106,8 +117,9 @@ async function AdminAccountsContent() {
           </div>
 
           <div className="border-t border-slate-100 pt-4">
-            <h2 className="text-base font-bold text-slate-900">Add Member Project / Program Contribution Fee</h2>
+            <h2 className="text-base font-bold text-slate-900">1. Add Member Project Contribution Fee</h2>
             <form action={chargeProjectContributionAction} className="mt-3 space-y-2.5">
+              <input type="hidden" name="fee_kind" value="project_contribution" />
               <div className="flex gap-4 text-xs text-slate-700">
                 <label className="flex items-center gap-1.5 font-semibold">
                   <input type="radio" name="project_scope" value="all_projects" defaultChecked />
@@ -115,16 +127,17 @@ async function AdminAccountsContent() {
                 </label>
                 <label className="flex items-center gap-1.5 font-semibold">
                   <input type="radio" name="project_scope" value="selected" />
-                  Select Specific Project(s) Below
+                  Select Project(s)
                 </label>
               </div>
-              <div className="max-h-28 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-2.5 space-y-1 text-xs">
-                {(programs ?? []).map((pr) => (
+              <div className="max-h-24 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-2 space-y-1 text-xs">
+                {projectItems.map((pr) => (
                   <label key={pr.id} className="flex items-center gap-2">
                     <input type="checkbox" name="program_ids" value={pr.id} />
                     <span>{pr.title_en}</span>
                   </label>
                 ))}
+                {projectItems.length === 0 && <p className="text-slate-400">No projects added yet.</p>}
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <select name="member_profile_id" className="rounded-xl border border-slate-300 px-2 py-2 text-xs">
@@ -137,9 +150,95 @@ async function AdminAccountsContent() {
                 <input name="due_date" type="date" className="rounded-xl border border-slate-300 px-2 py-2 text-xs" />
               </div>
               <button type="submit" className="rounded-xl bg-[var(--brand-navy)] px-4 py-2 text-xs font-semibold text-white">
-                Add Project Fee to Contribution
+                Add Project Fee
               </button>
             </form>
+          </div>
+
+          <div className="border-t border-slate-100 pt-4">
+            <h2 className="text-base font-bold text-slate-900">2. Add Member Program Contribution Fee</h2>
+            <form action={chargeProjectContributionAction} className="mt-3 space-y-2.5">
+              <input type="hidden" name="fee_kind" value="program_fee" />
+              <div className="flex gap-4 text-xs text-slate-700">
+                <label className="flex items-center gap-1.5 font-semibold">
+                  <input type="radio" name="project_scope" value="all_projects" defaultChecked />
+                  All Programs Together
+                </label>
+                <label className="flex items-center gap-1.5 font-semibold">
+                  <input type="radio" name="project_scope" value="selected" />
+                  Select Program(s)
+                </label>
+              </div>
+              <div className="max-h-24 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-2 space-y-1 text-xs">
+                {programItems.map((pr) => (
+                  <label key={pr.id} className="flex items-center gap-2">
+                    <input type="checkbox" name="program_ids" value={pr.id} />
+                    <span>{pr.title_en}</span>
+                  </label>
+                ))}
+                {programItems.length === 0 && <p className="text-slate-400">No programs added yet.</p>}
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <select name="member_profile_id" className="rounded-xl border border-slate-300 px-2 py-2 text-xs">
+                  <option value="all">All Active Members</option>
+                  {(members ?? []).map((m) => (
+                    <option key={m.id} value={m.id}>{m.full_name}</option>
+                  ))}
+                </select>
+                <input name="amount" type="number" min={1} required placeholder="Fee (₦)" className="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                <input name="due_date" type="date" className="rounded-xl border border-slate-300 px-2 py-2 text-xs" />
+              </div>
+              <button type="submit" className="rounded-xl bg-[var(--brand-green)] px-4 py-2 text-xs font-semibold text-white">
+                Add Program Fee
+              </button>
+            </form>
+          </div>
+
+          <div className="border-t border-slate-100 pt-4">
+            <h2 className="text-base font-bold text-slate-900">3. Penalties &amp; Other Specified Fee</h2>
+            <form action={chargePenaltyOrOtherFeeAction} className="mt-3 space-y-2.5">
+              <div className="grid grid-cols-2 gap-2">
+                <select name="charge_type" className="rounded-xl border border-slate-300 px-3 py-2 text-xs">
+                  <option value="other_fee">Other Specified Fee</option>
+                  <option value="fine">Penalty / Fine</option>
+                </select>
+                <input name="title" required placeholder="Specify Fee or Penalty Name *" className="rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <select name="member_profile_id" className="rounded-xl border border-slate-300 px-2 py-2 text-xs">
+                  <option value="all">All Active Members</option>
+                  {(members ?? []).map((m) => (
+                    <option key={m.id} value={m.id}>{m.full_name}</option>
+                  ))}
+                </select>
+                <input name="amount" type="number" min={1} required placeholder="Amount (₦)" className="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                <input name="due_date" type="date" className="rounded-xl border border-slate-300 px-2 py-2 text-xs" />
+              </div>
+              <button type="submit" className="rounded-xl bg-slate-800 px-4 py-2 text-xs font-semibold text-white">
+                Add Penalty / Other Fee
+              </button>
+            </form>
+          </div>
+
+          <div className="border-t border-slate-100 pt-4">
+            <h3 className="text-sm font-bold text-slate-900">Fee List (Projects, Programs, Penalties &amp; Other Fees)</h3>
+            <div className="mt-2 max-h-40 overflow-y-auto space-y-1.5 text-xs">
+              {(charges ?? []).map((c) => {
+                const mem = c.profiles as { full_name?: string } | null;
+                return (
+                  <div key={c.id} className="flex items-center justify-between rounded bg-slate-50 px-2.5 py-1.5">
+                    <div>
+                      <p className="font-semibold text-slate-900">{c.description}</p>
+                      <p className="text-[11px] text-slate-500">
+                        {mem?.full_name ?? 'Member'} · {c.charge_type.replace('_', ' ')} · {c.status}
+                      </p>
+                    </div>
+                    <span className="font-bold text-slate-900">₦{Number(c.amount).toLocaleString()}</span>
+                  </div>
+                );
+              })}
+              {(charges ?? []).length === 0 && <p className="text-slate-500">No project, program, penalty, or other fees charged yet.</p>}
+            </div>
           </div>
 
           <div className="border-t border-slate-100 pt-4 flex items-center justify-between">

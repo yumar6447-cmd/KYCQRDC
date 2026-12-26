@@ -256,13 +256,28 @@ export async function createSubCommitteeAction(formData: FormData) {
   const name = String(formData.get('name') ?? '').trim();
   const description = String(formData.get('description') ?? '').trim();
   const leaderId = String(formData.get('leader_id') ?? '');
+  const memberIds = formData.getAll('member_ids').map((v) => String(v)).filter(Boolean);
   if (!name) return;
 
-  await ctx.supabase.from('sub_committees').insert({
-    name,
-    description: description || null,
-    leader_id: leaderId || null,
-  });
+  const { data: sc } = await ctx.supabase
+    .from('sub_committees')
+    .insert({
+      name,
+      description: description || null,
+      leader_id: leaderId || null,
+    })
+    .select('id')
+    .single();
+
+  if (sc && memberIds.length > 0) {
+    const uniqueIds = Array.from(new Set(memberIds));
+    await ctx.supabase.from('sub_committee_members').insert(
+      uniqueIds.map((profileId) => ({
+        sub_committee_id: sc.id,
+        profile_id: profileId,
+      }))
+    );
+  }
 
   revalidatePath('/admin/executives');
   revalidatePath('/member/sub-committees');

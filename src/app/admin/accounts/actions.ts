@@ -52,6 +52,8 @@ export async function chargeProjectContributionAction(formData: FormData) {
   const ctx = await getActorContext();
   if (!ctx || ctx.profile.role_type !== 'super_admin') return;
 
+  const feeKind = String(formData.get('fee_kind') ?? 'project_contribution');
+  const chargeType = feeKind === 'program_fee' ? 'program_fee' : 'project_contribution';
   const scope = String(formData.get('project_scope') ?? 'selected');
   const selectedIds = formData.getAll('program_ids').map((v) => String(v)).filter(Boolean);
   const amount = Number(formData.get('amount') ?? 0);
@@ -59,7 +61,8 @@ export async function chargeProjectContributionAction(formData: FormData) {
   const dueDate = String(formData.get('due_date') ?? '');
   if (amount <= 0) return;
 
-  let description = 'Project Contribution: All Committee Projects';
+  const labelPrefix = chargeType === 'program_fee' ? 'Program Contribution' : 'Project Contribution';
+  let description = `${labelPrefix}: All ${chargeType === 'program_fee' ? 'Programs' : 'Projects'}`;
   let primaryProgramId: string | null = null;
 
   if (scope !== 'all_projects') {
@@ -69,7 +72,7 @@ export async function chargeProjectContributionAction(formData: FormData) {
       .select('id, title_en')
       .in('id', selectedIds);
     const titles = (progs ?? []).map((p) => p.title_en).join(', ');
-    description = `Project Contribution: ${titles || 'Selected Projects'}`;
+    description = `${labelPrefix}: ${titles || 'Selected'}`;
     primaryProgramId = selectedIds.length === 1 ? selectedIds[0] : null;
   }
 
@@ -86,7 +89,7 @@ export async function chargeProjectContributionAction(formData: FormData) {
           payer_type: 'member',
           member_profile_id: m.id,
           program_id: primaryProgramId,
-          charge_type: 'project_contribution',
+          charge_type: chargeType,
           description,
           amount,
           due_date: dueDate || null,
@@ -99,7 +102,7 @@ export async function chargeProjectContributionAction(formData: FormData) {
       payer_type: 'member',
       member_profile_id: targetMemberId,
       program_id: primaryProgramId,
-      charge_type: 'project_contribution',
+      charge_type: chargeType,
       description,
       amount,
       due_date: dueDate || null,
@@ -110,10 +113,66 @@ export async function chargeProjectContributionAction(formData: FormData) {
   await writeAuditLog({
     actorUserId: ctx.user.id,
     actorProfileId: ctx.profile.id,
-    action: 'charge_project_contribution',
+    action: `charge_${chargeType}`,
     targetTable: 'invoices_and_charges',
-    targetId: primaryProgramId ?? 'all_projects',
+    targetId: primaryProgramId ?? 'all',
     newData: { amount, targetMemberId, scope, selectedIds },
+  });
+
+  revalidatePath('/admin/accounts');
+  revalidatePath('/member/accounts');
+  revalidatePath('/member');
+}
+
+export async function chargePenaltyOrOtherFeeAction(formData: FormData) {
+  const ctx = await getActorContext();
+  if (!ctx || ctx.profile.role_type !== 'super_admin') return;
+
+  const chargeType = String(formData.get('charge_type') ?? 'other_fee') === 'fine' ? 'fine' : 'other_fee';
+  const title = String(formData.get('title') ?? '').trim();
+  const amount = Number(formData.get('amount') ?? 0);
+  const targetMemberId = String(formData.get('member_profile_id') ?? 'all');
+  const dueDate = String(formData.get('due_date') ?? '');
+  if (!title || amount <= 0) return;
+
+  if (targetMemberId === 'all') {
+    const { data: members } = await ctx.supabase
+      .from('profiles')
+      .select('id')
+      .eq('status', 'active')
+      .in('role_type', ['member', 'executive', 'super_admin']);
+
+    if (members && members.length > 0) {
+      await ctx.supabase.from('invoices_and_charges').insert(
+        members.map((m) => ({
+          payer_type: 'member',
+          member_profile_id: m.id,
+          charge_type: chargeType,
+          description: title,
+          amount,
+          due_date: dueDate || null,
+          created_by: ctx.profile.id,
+        }))
+      );
+    }
+  } else {
+    await ctx.supabase.from('invoices_and_charges').insert({
+      payer_type: 'member',
+      member_profile_id: targetMemberId,
+      charge_type: chargeType,
+      description: title,
+      amount,
+      due_date: dueDate || null,
+      created_by: ctx.profile.id,
+    });
+  }
+
+  await writeAuditLog({
+    actorUserId: ctx.user.id,
+    actorProfileId: ctx.profile.id,
+    action: `charge_${chargeType}`,
+    targetTable: 'invoices_and_charges',
+    newData: { title, amount, targetMemberId },
   });
 
   revalidatePath('/admin/accounts');
