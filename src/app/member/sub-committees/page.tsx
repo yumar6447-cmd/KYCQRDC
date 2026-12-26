@@ -2,8 +2,9 @@ import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { PortalShell } from '@/components/PortalShell';
-import { submitSubCommitteeReportAction } from './actions';
+import { submitSubCommitteeReportAction, addSubCommitteeMemberAction } from './actions';
 
 async function MemberSubCommitteesContent() {
   if (!isSupabaseConfigured()) redirect('/login');
@@ -15,20 +16,28 @@ async function MemberSubCommitteesContent() {
 
   const { data: profile } = await supabase
     .from('profiles')
-    .select('id, full_name, membership_no')
+    .select('id, full_name, membership_no, role_type')
     .eq('user_id', user.id)
     .maybeSingle();
   if (!profile) redirect('/login');
 
-  const { data: committees } = await supabase
-    .from('sub_committees')
-    .select(`
-      *,
-      leader:profiles!sub_committees_leader_id_fkey ( full_name ),
-      sub_committee_members ( id, profiles ( full_name ) ),
-      sub_committee_reports ( id, title, status, created_at )
-    `)
-    .eq('is_active', true);
+  const db = createAdminClient() ?? supabase;
+  const [{ data: committees }, { data: activeMembers }] = await Promise.all([
+    db
+      .from('sub_committees')
+      .select(`
+        *,
+        leader:profiles!sub_committees_leader_id_fkey ( full_name ),
+        sub_committee_members ( id, profile_id, profiles ( full_name ) ),
+        sub_committee_reports ( id, title, status, created_at )
+      `)
+      .eq('is_active', true),
+    db
+      .from('profiles')
+      .select('id, full_name, membership_no')
+      .eq('status', 'active')
+      .order('full_name'),
+  ]);
 
   return (
     <PortalShell
@@ -45,8 +54,9 @@ async function MemberSubCommitteesContent() {
       <div className="space-y-6">
         {(committees ?? []).map((sc) => {
           const leader = sc.leader as { full_name?: string } | null;
-          const members = (sc.sub_committee_members ?? []) as { id: string; profiles: { full_name?: string } | null }[];
+          const members = (sc.sub_committee_members ?? []) as { id: string; profile_id: string; profiles: { full_name?: string } | null }[];
           const reports = (sc.sub_committee_reports ?? []) as { id: string; title: string; status: string }[];
+          const isLeader = sc.leader_id === profile.id || profile.role_type === 'super_admin';
 
           return (
             <section key={sc.id} className="rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
@@ -61,11 +71,29 @@ async function MemberSubCommitteesContent() {
               </div>
 
               <div className="text-xs text-slate-600">
-                <span className="font-semibold">Members: </span>
+                <span className="font-semibold">Members ({members.length}): </span>
                 {members.length > 0
                   ? members.map((m) => m.profiles?.full_name).filter(Boolean).join(', ')
                   : 'None assigned'}
               </div>
+
+              {isLeader && (
+                <form action={addSubCommitteeMemberAction} className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
+                  <input type="hidden" name="sub_committee_id" value={sc.id} />
+                  <span className="text-xs font-semibold text-[var(--brand-green)]">Leader Action:</span>
+                  <select name="member_profile_id" required className="flex-1 min-w-[180px] rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs">
+                    <option value="">Select Member to Add...</option>
+                    {(activeMembers ?? []).map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.full_name} {m.membership_no ? `(${m.membership_no})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <button type="submit" className="rounded-lg bg-[var(--brand-green)] px-3 py-1.5 text-xs font-semibold text-white">
+                    Add Member
+                  </button>
+                </form>
+              )}
 
               <form action={submitSubCommitteeReportAction} className="space-y-2 border-t border-slate-100 pt-4">
                 <input type="hidden" name="sub_committee_id" value={sc.id} />

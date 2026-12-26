@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { PortalShell } from '@/components/PortalShell';
 import { CsvImportForm } from '@/components/CsvImportForm';
 import {
@@ -38,6 +39,7 @@ async function AdminProgramsContent() {
 
   if (!profile || profile.role_type !== 'super_admin') redirect('/login');
 
+  const db = createAdminClient() ?? supabase;
   const [
     { data: pendingSchools },
     { data: approvedSchools },
@@ -47,19 +49,19 @@ async function AdminProgramsContent() {
     { data: requests },
     { data: students },
   ] = await Promise.all([
-    supabase.from('schools').select('*').eq('status', 'pending').order('created_at'),
-    supabase.from('schools').select('id, name, email, has_system_discount').eq('status', 'approved').order('name'),
-    supabase
+    db.from('schools').select('*').eq('status', 'pending').order('created_at'),
+    db.from('schools').select('id, name, email, has_system_discount').eq('status', 'approved').order('name'),
+    db
       .from('programs')
-      .select('id, title_en, program_type, base_fee, student_registration_fee, max_students_per_school, min_age, max_age, allowed_classes, is_yearly')
+      .select('id, title_en, program_type, base_fee, student_registration_fee, max_students_per_school, min_age, max_age, allowed_classes, start_date, registration_deadline, is_yearly')
       .order('created_at', { ascending: false }),
-    supabase.from('venues').select('*').order('name'),
-    supabase.from('program_subjects').select('*, programs ( title_en )').order('name'),
-    supabase
+    db.from('venues').select('*').order('name'),
+    db.from('program_subjects').select('*, programs ( title_en )').order('name'),
+    db
       .from('school_program_requests')
       .select('*, schools ( name ), programs ( title_en )')
       .eq('status', 'requested'),
-    supabase
+    db
       .from('program_students')
       .select('id, student_name, program_id, subject_name, schools ( name )')
       .order('created_at', { ascending: false })
@@ -75,6 +77,70 @@ async function AdminProgramsContent() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
+        {/* Full-Width Programs & Projects List (View, Edit & Remove) */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-2">
+          <h2 className="text-base font-bold text-slate-900">
+            Projects &amp; Programs List ({(programs ?? []).length}) — Edit or Remove
+          </h2>
+          <div className="mt-3 space-y-2.5 text-xs">
+            {(programs ?? []).map((p) => (
+              <div key={p.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+                <form action={updateProgramAction} className="flex flex-wrap items-center gap-2">
+                  <input type="hidden" name="program_id" value={p.id} />
+                  <input
+                    name="title_en"
+                    required
+                    defaultValue={p.title_en}
+                    className="flex-1 min-w-[180px] rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold"
+                  />
+                  <input
+                    name="base_fee"
+                    type="number"
+                    defaultValue={p.base_fee}
+                    title="School Fee (₦)"
+                    className="w-24 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"
+                  />
+                  <input
+                    name="student_registration_fee"
+                    type="number"
+                    defaultValue={p.student_registration_fee}
+                    title="Student Reg Fee (₦)"
+                    className="w-24 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"
+                  />
+                  <input
+                    name="max_students_per_school"
+                    type="number"
+                    defaultValue={p.max_students_per_school ?? ''}
+                    placeholder="Max"
+                    className="w-16 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"
+                  />
+                  <button type="submit" className="rounded-lg bg-slate-800 px-3 py-1.5 font-semibold text-white">
+                    Save Changes
+                  </button>
+                </form>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+                  <span>
+                    Type: <strong className="uppercase">{p.program_type}</strong> {p.is_yearly ? '· Yearly' : ''}
+                    {p.start_date ? ` · Start: ${p.start_date}` : ''}
+                    {p.registration_deadline ? ` · Deadline: ${p.registration_deadline}` : ''}
+                    {p.min_age || p.max_age ? ` · Age: ${p.min_age ?? 0}-${p.max_age ?? '∞'}` : ''}
+                    {p.allowed_classes ? ` · Classes: ${p.allowed_classes}` : ''}
+                  </span>
+                  <form action={removeProgramAction}>
+                    <input type="hidden" name="program_id" value={p.id} />
+                    <button type="submit" className="rounded-lg bg-red-50 px-3 py-1 font-semibold text-red-700 hover:bg-red-100">
+                      Remove Program
+                    </button>
+                  </form>
+                </div>
+              </div>
+            ))}
+            {(programs ?? []).length === 0 && (
+              <p className="text-slate-500">No projects or programs created yet. Add one below.</p>
+            )}
+          </div>
+        </section>
+
         {/* Add School Directly & CSV Import */}
         <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-5">
           <div>
