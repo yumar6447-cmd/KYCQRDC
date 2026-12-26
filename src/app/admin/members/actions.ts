@@ -396,6 +396,27 @@ export async function updateAdminAccountAction(formData: FormData) {
   revalidatePath('/admin/members');
 }
 
+function normalizeDateString(raw?: string): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  // Already YYYY-MM-DD
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  // DD/MM/YYYY or MM/DD/YYYY
+  const slash = trimmed.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (slash) {
+    const [, a, b, y] = slash;
+    const month = Number(b) <= 12 ? b.padStart(2, '0') : a.padStart(2, '0');
+    const day = Number(b) <= 12 ? a.padStart(2, '0') : b.padStart(2, '0');
+    return `${y}-${month}-${day}`;
+  }
+  const d = new Date(trimmed);
+  if (!Number.isNaN(d.getTime())) {
+    return d.toISOString().slice(0, 10);
+  }
+  return null;
+}
+
 async function upsertDirectMemberRecord(
   admin: NonNullable<ReturnType<typeof createAdminClient>>,
   input: {
@@ -411,9 +432,11 @@ async function upsertDirectMemberRecord(
     password?: string;
     activitiesNote?: string;
   }
-) {
+): Promise<{ ok: boolean; error?: string }> {
   const email = input.email.trim().toLowerCase();
-  if (!email || !input.fullName.trim()) return;
+  if (!email || !input.fullName.trim()) {
+    return { ok: false, error: 'Missing Full Name or E-Mail' };
+  }
 
   const password = input.password && input.password.length >= 6 ? input.password : generateStrongPassword();
   let membershipNo = input.membershipNo?.trim();
@@ -422,7 +445,7 @@ async function upsertDirectMemberRecord(
     membershipNo = String(memNoData ?? `KYCQRDC-${new Date().getFullYear()}-${Date.now().toString().slice(-4)}`);
   }
 
-  const { data: createdUser } = await admin.auth.admin.createUser({
+  const { data: createdUser, error: createErr } = await admin.auth.admin.createUser({
     email,
     password,
     email_confirm: true,
@@ -431,19 +454,21 @@ async function upsertDirectMemberRecord(
 
   let userId = createdUser?.user?.id ?? null;
   if (!userId) {
-    const { data: list } = await admin.auth.admin.listUsers();
+    const { data: list } = await admin.auth.admin.listUsers({ perPage: 1000 });
     userId = list?.users?.find((u) => u.email?.toLowerCase() === email)?.id ?? null;
     if (userId && input.password && input.password.length >= 6) {
       await admin.auth.admin.updateUserById(userId, { password: input.password, email_confirm: true });
     }
   }
 
-  if (!userId) return;
+  if (!userId) {
+    return { ok: false, error: createErr?.message ?? `Could not create auth user for ${email}` };
+  }
 
   const parsedDate = input.submittedTime ? new Date(input.submittedTime) : new Date();
   const joinedAt = Number.isNaN(parsedDate.getTime()) ? new Date().toISOString() : parsedDate.toISOString();
 
-  await admin.from('profiles').upsert(
+  const { error: profErr } = await admin.from('profiles').upsert(
     {
       user_id: userId,
       membership_no: membershipNo,
@@ -451,7 +476,7 @@ async function upsertDirectMemberRecord(
       full_name: input.fullName.trim(),
       email,
       phone: input.phone?.trim() || null,
-      dob: input.dob?.trim() || null,
+      dob: normalizeDateString(input.dob),
       address: input.address?.trim() || null,
       nationality: input.nationality?.trim() || null,
       occupation: input.occupation?.trim() || null,
@@ -462,6 +487,12 @@ async function upsertDirectMemberRecord(
     },
     { onConflict: 'user_id' }
   );
+
+  if (profErr) {
+    return { ok: false, error: profErr.message };
+  }
+
+  return { ok: true };
 }
 
 export async function createDirectMemberAction(formData: FormData) {
@@ -534,12 +565,13 @@ export async function importMembersCsvAction(
     }
 
     let imported = 0;
+    let firstError: string | undefined;
     for (const row of rows) {
       const fullName = pickField(row, ['full_name', 'fullname', 'name']);
       const email = pickField(row, ['e_mail', 'email', 'gmail']);
       if (!fullName || !email) continue;
 
-      await upsertDirectMemberRecord(admin, {
+      const res = await upsertDirectMemberRecord(admin, {
         membershipNo: pickField(row, ['id_no', 'id_no_', 'membership_no', 'id']),
         submittedTime: pickField(row, ['submitted_time', 'submitted_at', 'joined_at']),
         fullName,
@@ -557,7 +589,11 @@ export async function importMembersCsvAction(
           'note',
         ]),
       });
-      imported++;
+      if (res.ok) {
+        imported++;
+      } else if (!firstError) {
+        firstError = res.error;
+      }
     }
 
     await writeAuditLog({
@@ -569,9 +605,16 @@ export async function importMembersCsvAction(
     });
 
     revalidatePath('/admin/members');
-    return imported > 0
-      ? { success: `Successfully imported ${imported} member(s).` }
-      : { error: 'No valid rows found. Ensure "Full Name" and "E-Mail" columns exist.' };
+    if (imported > 0) {
+      return {
+        success: `Successfully imported ${imported} member(s).${firstError ? ` (Some rows skipped: ${firstError})` : ''}`,
+      };
+    }
+    return {
+      error: firstError
+        ? `Import failed: ${firstError}`
+        : 'No valid rows found. Ensure "Full Name" and "E-Mail" columns exist.',
+    };
   } catch (err) {
     return { error: err instanceof Error ? err.message : 'Failed to parse CSV/Excel file.' };
   }

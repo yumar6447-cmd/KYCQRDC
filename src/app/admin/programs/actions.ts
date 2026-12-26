@@ -170,6 +170,34 @@ export async function createProgramAction(formData: FormData) {
   revalidatePath('/school-register');
 }
 
+export async function updateProgramAction(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  if (!ctx) return;
+
+  const programId = String(formData.get('program_id') ?? '');
+  const titleEn = String(formData.get('title_en') ?? '').trim();
+  const baseFee = Number(formData.get('base_fee') ?? 0);
+  const studentFee = Number(formData.get('student_registration_fee') ?? 0);
+  const maxStudentsRaw = String(formData.get('max_students_per_school') ?? '').trim();
+  if (!programId || !titleEn) return;
+
+  const admin = createAdminClient();
+  const db = admin ?? ctx.supabase;
+  await db
+    .from('programs')
+    .update({
+      title_en: titleEn,
+      base_fee: Number.isFinite(baseFee) ? baseFee : 0,
+      student_registration_fee: Number.isFinite(studentFee) ? studentFee : 0,
+      max_students_per_school: maxStudentsRaw ? Number(maxStudentsRaw) : null,
+    })
+    .eq('id', programId);
+
+  revalidatePath('/admin/programs');
+  revalidatePath('/programs');
+  revalidatePath('/school-register');
+}
+
 export async function removeProgramAction(formData: FormData) {
   const ctx = await requireSuperAdmin();
   if (!ctx) return;
@@ -177,11 +205,64 @@ export async function removeProgramAction(formData: FormData) {
   const programId = String(formData.get('program_id') ?? '');
   if (!programId) return;
 
-  await ctx.supabase.from('programs').delete().eq('id', programId);
+  const admin = createAdminClient();
+  const db = admin ?? ctx.supabase;
+  await db.from('programs').delete().eq('id', programId);
 
   revalidatePath('/admin/programs');
   revalidatePath('/programs');
   revalidatePath('/school-register');
+}
+
+export async function createVenueAction(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  if (!ctx) return;
+
+  const name = String(formData.get('name') ?? '').trim();
+  const address = String(formData.get('address') ?? '').trim();
+  const capacityRaw = String(formData.get('capacity') ?? '').trim();
+  if (!name) return;
+
+  await ctx.supabase.from('venues').insert({
+    name,
+    address: address || null,
+    capacity: capacityRaw ? Number(capacityRaw) : null,
+  });
+
+  revalidatePath('/admin/programs');
+}
+
+export async function updateVenueAction(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  if (!ctx) return;
+
+  const venueId = String(formData.get('venue_id') ?? '');
+  const name = String(formData.get('name') ?? '').trim();
+  const address = String(formData.get('address') ?? '').trim();
+  const capacityRaw = String(formData.get('capacity') ?? '').trim();
+  if (!venueId || !name) return;
+
+  await ctx.supabase
+    .from('venues')
+    .update({
+      name,
+      address: address || null,
+      capacity: capacityRaw ? Number(capacityRaw) : null,
+    })
+    .eq('id', venueId);
+
+  revalidatePath('/admin/programs');
+}
+
+export async function removeVenueAction(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  if (!ctx) return;
+
+  const venueId = String(formData.get('venue_id') ?? '');
+  if (!venueId) return;
+
+  await ctx.supabase.from('venues').delete().eq('id', venueId);
+  revalidatePath('/admin/programs');
 }
 
 export async function toggleSchoolDiscountAction(formData: FormData) {

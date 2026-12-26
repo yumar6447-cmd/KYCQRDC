@@ -5,6 +5,7 @@ import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { PortalShell } from '@/components/PortalShell';
 import {
   createOfficeAction,
+  updateOfficeAction,
   removeOfficeAction,
   assignTenureAction,
   changeExecutivePositionAction,
@@ -170,8 +171,14 @@ async function AdminExecutivesContent() {
             </form>
             <div className="mt-4 space-y-1.5 max-h-44 overflow-y-auto border-t border-slate-100 pt-3">
               {(offices ?? []).map((o) => (
-                <div key={o.id} className="flex items-center justify-between text-xs">
-                  <span className="font-medium text-slate-800">{o.name_en}</span>
+                <div key={o.id} className="flex items-center justify-between gap-2 text-xs">
+                  <form action={updateOfficeAction} className="flex flex-1 items-center gap-1.5">
+                    <input type="hidden" name="office_id" value={o.id} />
+                    <input name="name_en" defaultValue={o.name_en} className="flex-1 rounded border border-slate-300 px-2 py-0.5 font-medium text-slate-800" />
+                    <button type="submit" className="rounded bg-slate-800 px-2 py-0.5 font-semibold text-white">
+                      Save
+                    </button>
+                  </form>
                   <form action={removeOfficeAction}>
                     <input type="hidden" name="office_id" value={o.id} />
                     <button type="submit" className="rounded bg-red-50 px-2 py-0.5 font-semibold text-red-700 hover:bg-red-100">

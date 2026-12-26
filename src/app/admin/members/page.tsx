@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { PortalShell } from '@/components/PortalShell';
 import { CsvImportForm } from '@/components/CsvImportForm';
 import {
@@ -33,18 +34,19 @@ async function MembersAdminContent() {
 
   if (!profile || profile.role_type !== 'super_admin') redirect('/login');
 
+  const db = createAdminClient() ?? supabase;
   const [{ data: applications }, { data: members }, { data: editRequests }] = await Promise.all([
-    supabase
+    db
       .from('member_applications')
       .select('*')
       .eq('status', 'pending')
       .order('created_at', { ascending: true }),
-    supabase
+    db
       .from('profiles')
       .select('id, user_id, full_name, membership_no, email, phone, status, role_type, nationality, occupation, admin_visible_password')
       .order('created_at', { ascending: false })
-      .limit(100),
-    supabase
+      .limit(500),
+    db
       .from('profile_edit_requests')
       .select('*, profiles!profile_edit_requests_profile_id_fkey ( full_name, email )')
       .eq('status', 'pending')

@@ -9,7 +9,11 @@ import {
   createDirectSchoolAction,
   importSchoolsCsvAction,
   createProgramAction,
+  updateProgramAction,
   removeProgramAction,
+  createVenueAction,
+  updateVenueAction,
+  removeVenueAction,
   addProgramSubjectAction,
   removeProgramSubjectAction,
   toggleSchoolDiscountAction,
@@ -38,6 +42,7 @@ async function AdminProgramsContent() {
     { data: pendingSchools },
     { data: approvedSchools },
     { data: programs },
+    { data: venues },
     { data: subjects },
     { data: requests },
     { data: students },
@@ -48,6 +53,7 @@ async function AdminProgramsContent() {
       .from('programs')
       .select('id, title_en, program_type, base_fee, student_registration_fee, max_students_per_school, min_age, max_age, allowed_classes, is_yearly')
       .order('created_at', { ascending: false }),
+    supabase.from('venues').select('*').order('name'),
     supabase.from('program_subjects').select('*, programs ( title_en )').order('name'),
     supabase
       .from('school_program_requests')
@@ -209,24 +215,26 @@ async function AdminProgramsContent() {
           </div>
 
           <div className="border-t border-slate-100 pt-3 space-y-2 text-xs">
-            <h3 className="font-bold text-slate-900">Active Projects / Programs</h3>
+            <h3 className="font-bold text-slate-900">Active Projects / Programs (Edit or Remove)</h3>
             {(programs ?? []).map((p) => (
-              <div key={p.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2">
-                <div>
-                  <p className="font-semibold text-slate-900">
-                    {p.title_en} {p.is_yearly ? '(Yearly)' : ''}
-                  </p>
-                  <p className="text-[11px] text-slate-500">
-                    Student Fee: ₦{Number(p.student_registration_fee ?? 0).toLocaleString()}
-                    {p.max_students_per_school ? ` · Max: ${p.max_students_per_school}` : ''}
-                  </p>
-                </div>
-                <form action={removeProgramAction}>
+              <div key={p.id} className="rounded-lg bg-slate-50 p-2.5 space-y-1.5">
+                <form action={updateProgramAction} className="flex flex-wrap items-center gap-1.5">
                   <input type="hidden" name="program_id" value={p.id} />
-                  <button type="submit" className="rounded bg-red-50 px-2.5 py-1 font-semibold text-red-700">
-                    Remove
-                  </button>
+                  <input name="title_en" defaultValue={p.title_en} className="flex-1 min-w-[140px] rounded border border-slate-300 bg-white px-2 py-1 font-semibold" />
+                  <input name="base_fee" type="number" defaultValue={p.base_fee} title="School Fee" className="w-20 rounded border border-slate-300 bg-white px-2 py-1" />
+                  <input name="student_registration_fee" type="number" defaultValue={p.student_registration_fee} title="Student Fee" className="w-20 rounded border border-slate-300 bg-white px-2 py-1" />
+                  <input name="max_students_per_school" type="number" defaultValue={p.max_students_per_school ?? ''} placeholder="Max" className="w-14 rounded border border-slate-300 bg-white px-2 py-1" />
+                  <button type="submit" className="rounded bg-slate-800 px-2.5 py-1 font-semibold text-white">Save</button>
                 </form>
+                <div className="flex items-center justify-between text-[11px] text-slate-500">
+                  <span>{p.is_yearly ? 'Yearly Program' : p.program_type}</span>
+                  <form action={removeProgramAction}>
+                    <input type="hidden" name="program_id" value={p.id} />
+                    <button type="submit" className="rounded bg-red-50 px-2.5 py-0.5 font-semibold text-red-700 hover:bg-red-100">
+                      Remove Program
+                    </button>
+                  </form>
+                </div>
               </div>
             ))}
           </div>
@@ -372,6 +380,36 @@ async function AdminProgramsContent() {
               Save Certificate
             </button>
           </form>
+        </section>
+
+        {/* Operations & Administration: Venues / Sites (Add, Edit, Remove) */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-4 lg:col-span-2">
+          <h2 className="text-base font-bold text-slate-900">Operations &amp; Administration (Venues &amp; Sites)</h2>
+          <form action={createVenueAction} className="grid gap-2 sm:grid-cols-4">
+            <input name="name" required placeholder="Venue / Site Name" className="rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+            <input name="address" placeholder="Address" className="rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+            <input name="capacity" type="number" min={1} placeholder="Capacity" className="rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+            <button type="submit" className="rounded-xl bg-[var(--brand-green)] px-4 py-2 text-xs font-semibold text-white">
+              Add Venue / Site
+            </button>
+          </form>
+          <div className="space-y-2 text-xs">
+            {(venues ?? []).map((v) => (
+              <div key={v.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 p-2.5">
+                <form action={updateVenueAction} className="flex flex-wrap flex-1 items-center gap-2">
+                  <input type="hidden" name="venue_id" value={v.id} />
+                  <input name="name" required defaultValue={v.name} className="rounded border border-slate-300 bg-white px-2 py-1 font-semibold" />
+                  <input name="address" defaultValue={v.address ?? ''} placeholder="Address" className="flex-1 rounded border border-slate-300 bg-white px-2 py-1" />
+                  <input name="capacity" type="number" defaultValue={v.capacity ?? ''} placeholder="Capacity" className="w-20 rounded border border-slate-300 bg-white px-2 py-1" />
+                  <button type="submit" className="rounded bg-slate-800 px-2.5 py-1 font-semibold text-white">Save</button>
+                </form>
+                <form action={removeVenueAction}>
+                  <input type="hidden" name="venue_id" value={v.id} />
+                  <button type="submit" className="rounded bg-red-50 px-2.5 py-1 font-semibold text-red-700">Remove</button>
+                </form>
+              </div>
+            ))}
+          </div>
         </section>
       </div>
     </PortalShell>

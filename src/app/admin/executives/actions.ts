@@ -43,6 +43,24 @@ export async function createOfficeAction(formData: FormData) {
   revalidatePath('/executives');
 }
 
+export async function updateOfficeAction(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  if (!ctx) return;
+
+  const officeId = String(formData.get('office_id') ?? '');
+  const nameEn = String(formData.get('name_en') ?? '').trim();
+  const dutiesEn = String(formData.get('duties_en') ?? '').trim();
+  if (!officeId || !nameEn) return;
+
+  await ctx.supabase
+    .from('roles_and_offices')
+    .update({ name_en: nameEn, duties_en: dutiesEn || null })
+    .eq('id', officeId);
+
+  revalidatePath('/admin/executives');
+  revalidatePath('/executives');
+}
+
 export async function removeOfficeAction(formData: FormData) {
   const ctx = await requireSuperAdmin();
   if (!ctx) return;
