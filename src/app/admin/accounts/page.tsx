@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { PortalShell } from '@/components/PortalShell';
+import { BankAccountCard } from '@/components/BankAccountCard';
 import {
   chargeMonthlyDuesAction,
   chargeProjectContributionAction,
@@ -72,7 +73,9 @@ async function AdminAccountsContent() {
       </div>
 
       {/* Summary */}
-      <div className="grid gap-4 sm:grid-cols-3 mb-6">
+      <div className="mb-6 space-y-4">
+        <BankAccountCard />
+        <div className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
           <p className="text-xs text-slate-500">Total Income</p>
           <p className="mt-1 text-xl font-bold text-[var(--brand-green)]">₦{Number(summary.total_income ?? 0).toLocaleString()}</p>
@@ -84,6 +87,7 @@ async function AdminAccountsContent() {
         <div className="rounded-2xl border border-slate-200 bg-white p-5">
           <p className="text-xs text-slate-500">Current Balance</p>
           <p className="mt-1 text-xl font-bold text-slate-900">₦{Number(summary.current_balance ?? 0).toLocaleString()}</p>
+        </div>
         </div>
       </div>
 
@@ -103,13 +107,25 @@ async function AdminAccountsContent() {
 
           <div className="border-t border-slate-100 pt-4">
             <h2 className="text-base font-bold text-slate-900">Add Member Project / Program Contribution Fee</h2>
-            <form action={chargeProjectContributionAction} className="mt-3 space-y-2">
-              <select name="program_id" required className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
-                <option value="">Select Project / Program...</option>
+            <form action={chargeProjectContributionAction} className="mt-3 space-y-2.5">
+              <div className="flex gap-4 text-xs text-slate-700">
+                <label className="flex items-center gap-1.5 font-semibold">
+                  <input type="radio" name="project_scope" value="all_projects" defaultChecked />
+                  All Projects Together
+                </label>
+                <label className="flex items-center gap-1.5 font-semibold">
+                  <input type="radio" name="project_scope" value="selected" />
+                  Select Specific Project(s) Below
+                </label>
+              </div>
+              <div className="max-h-28 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-2.5 space-y-1 text-xs">
                 {(programs ?? []).map((pr) => (
-                  <option key={pr.id} value={pr.id}>{pr.title_en}</option>
+                  <label key={pr.id} className="flex items-center gap-2">
+                    <input type="checkbox" name="program_ids" value={pr.id} />
+                    <span>{pr.title_en}</span>
+                  </label>
                 ))}
-              </select>
+              </div>
               <div className="grid grid-cols-3 gap-2">
                 <select name="member_profile_id" className="rounded-xl border border-slate-300 px-2 py-2 text-xs">
                   <option value="all">All Active Members</option>

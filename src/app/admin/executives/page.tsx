@@ -7,6 +7,8 @@ import {
   createOfficeAction,
   removeOfficeAction,
   assignTenureAction,
+  changeExecutivePositionAction,
+  removeExecutiveAction,
   assignTaskAction,
   reviewExecutiveReportAction,
   createSubCommitteeAction,
@@ -28,9 +30,14 @@ async function AdminExecutivesContent() {
 
   if (!profile || profile.role_type !== 'super_admin') redirect('/login');
 
-  const [{ data: offices }, { data: members }, { data: reports }] = await Promise.all([
+  const [{ data: offices }, { data: members }, { data: activeTenures }, { data: reports }] = await Promise.all([
     supabase.from('roles_and_offices').select('id, name_en').eq('is_active', true).order('sort_order'),
     supabase.from('profiles').select('id, full_name').eq('status', 'active').order('full_name'),
+    supabase
+      .from('office_tenures')
+      .select('*, profiles ( id, full_name, email, phone ), roles_and_offices ( id, name_en )')
+      .eq('is_active', true)
+      .order('created_at', { ascending: false }),
     supabase
       .from('executive_reports')
       .select('*, profiles!executive_reports_author_id_fkey ( full_name ), roles_and_offices ( name_en )')
@@ -47,6 +54,72 @@ async function AdminExecutivesContent() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
+        {/* Current Executive List (Full Details, Change Position, Remove) */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-2">
+          <h2 className="text-base font-bold text-slate-900">Current Executive List &amp; Positions</h2>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 text-slate-500">
+                  <th className="py-2 pr-3">Executive</th>
+                  <th className="py-2 pr-3">Contact</th>
+                  <th className="py-2 pr-3">Current Position &amp; Term</th>
+                  <th className="py-2 pr-3">Change Position</th>
+                  <th className="py-2">Remove</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {(activeTenures ?? []).map((t) => {
+                  const emp = t.profiles as { id: string; full_name: string; email: string; phone: string | null } | null;
+                  const off = t.roles_and_offices as { id: string; name_en: string } | null;
+                  return (
+                    <tr key={t.id}>
+                      <td className="py-2.5 pr-3 font-semibold text-slate-900">{emp?.full_name}</td>
+                      <td className="py-2.5 pr-3 text-slate-600">
+                        <p>{emp?.email}</p>
+                        <p className="text-[11px]">{emp?.phone ?? '—'}</p>
+                      </td>
+                      <td className="py-2.5 pr-3">
+                        <p className="font-semibold text-[var(--brand-green)]">{off?.name_en}</p>
+                        <p className="text-[11px] text-slate-500">
+                          Term {t.term_number} ({t.appointment}) · {t.start_date} → {t.end_date}
+                        </p>
+                      </td>
+                      <td className="py-2.5 pr-3">
+                        <form action={changeExecutivePositionAction} className="flex items-center gap-1">
+                          <input type="hidden" name="tenure_id" value={t.id} />
+                          <select name="office_id" defaultValue={off?.id ?? ''} className="rounded border border-slate-300 px-2 py-1">
+                            {(offices ?? []).map((o) => (
+                              <option key={o.id} value={o.id}>{o.name_en}</option>
+                            ))}
+                          </select>
+                          <button type="submit" className="rounded bg-[var(--brand-navy)] px-2 py-1 font-semibold text-white">
+                            Update
+                          </button>
+                        </form>
+                      </td>
+                      <td className="py-2.5">
+                        <form action={removeExecutiveAction}>
+                          <input type="hidden" name="tenure_id" value={t.id} />
+                          <input type="hidden" name="profile_id" value={emp?.id ?? ''} />
+                          <button type="submit" className="rounded bg-red-50 px-2.5 py-1 font-semibold text-red-700 hover:bg-red-100">
+                            Remove
+                          </button>
+                        </form>
+                      </td>
+                    </tr>
+                  );
+                })}
+                {(activeTenures ?? []).length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="py-3 text-slate-500">No active executives assigned yet.</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
         {/* Assign Executive Tenure */}
         <section className="rounded-2xl border border-slate-200 bg-white p-6">
           <h2 className="text-base font-bold text-slate-900">Assign Executive Office Tenure</h2>

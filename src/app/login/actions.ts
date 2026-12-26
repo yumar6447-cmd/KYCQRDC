@@ -125,9 +125,24 @@ export async function signInAction(
     return { error: 'This account does not have Super Admin access.' };
   }
 
-  if (selectedRole === 'executive' && !['executive', 'super_admin'].includes(profile.role_type)) {
-    await supabase.auth.signOut();
-    return { error: 'This account is not appointed as an Executive.' };
+  if (selectedRole === 'executive') {
+    if (!['executive', 'super_admin'].includes(profile.role_type)) {
+      await supabase.auth.signOut();
+      return { error: 'You must be appointed or selected as an Executive before signing in here.' };
+    }
+    if (profile.role_type === 'executive') {
+      const tenureClient = admin ?? supabase;
+      const { count } = await tenureClient
+        .from('office_tenures')
+        .select('*', { count: 'exact', head: true })
+        .eq('profile_id', profile.id)
+        .eq('is_active', true);
+
+      if (!count || count === 0) {
+        await supabase.auth.signOut();
+        return { error: 'You do not have an active Executive appointment.' };
+      }
+    }
   }
 
   if (selectedRole === 'school' && !['school', 'super_admin'].includes(profile.role_type)) {

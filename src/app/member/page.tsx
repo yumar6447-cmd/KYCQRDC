@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { PortalShell } from '@/components/PortalShell';
+import { BankAccountCard } from '@/components/BankAccountCard';
 
 async function MemberContent() {
   if (!isSupabaseConfigured()) redirect('/login');
@@ -128,6 +129,7 @@ async function MemberContent() {
               View full account &amp; receipts →
             </Link>
           </div>
+          <BankAccountCard />
         </section>
 
         {/* Navigation Cards */}
@@ -202,6 +204,15 @@ async function MemberContent() {
             <h2 className="text-base font-bold text-[var(--brand-green)]">Discipline Record →</h2>
             <p className="mt-1 text-sm text-slate-600">
               View your record, submit appeals, or file a remorse statement.
+            </p>
+          </Link>
+          <Link
+            href="/member/sub-committees"
+            className="rounded-2xl border border-emerald-200 bg-white p-6 hover:border-[var(--brand-green)] transition-colors"
+          >
+            <h2 className="text-base font-bold text-[var(--brand-green)]">Sub-Committees &amp; Reports →</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              View committee sub-groups and submit sub-committee reports.
             </p>
           </Link>
         </div>

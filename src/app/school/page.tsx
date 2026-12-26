@@ -2,12 +2,15 @@ import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { PortalShell } from '@/components/PortalShell';
+import { BankAccountCard } from '@/components/BankAccountCard';
 import {
   requestJoinProgramAction,
   registerSingleStudentAction,
   importStudentsExcelAction,
   uploadSchoolReceiptAction,
   updateSchoolProfileAction,
+  updateStudentAction,
+  deleteStudentAction,
 } from './actions';
 
 async function SchoolContent() {
@@ -206,6 +209,7 @@ async function SchoolContent() {
         <div className="grid gap-6 lg:grid-cols-2">
           <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
             <h2 className="text-base font-bold text-slate-900">Upload Receipt of Payment</h2>
+            <BankAccountCard compact />
             <form action={uploadSchoolReceiptAction} className="space-y-3">
               <select name="program_id" className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
                 <option value="">General School Fee / All Programs</option>
@@ -260,7 +264,7 @@ async function SchoolContent() {
           </section>
         </div>
 
-        {/* Registered Students & Published Results */}
+        {/* Registered Students (Edit / Remove) & Published Results */}
         <section className="rounded-2xl border border-slate-200 bg-white p-6">
           <h2 className="text-base font-bold text-slate-900">Registered Students &amp; Published Results</h2>
           <div className="mt-3 overflow-x-auto">
@@ -272,7 +276,8 @@ async function SchoolContent() {
                   <th className="py-2 pr-3">Age</th>
                   <th className="py-2 pr-3">Class</th>
                   <th className="py-2 pr-3">Subject</th>
-                  <th className="py-2">Result / Certificate</th>
+                  <th className="py-2 pr-3">Result / Certificate</th>
+                  <th className="py-2">Edit / Remove</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -285,8 +290,50 @@ async function SchoolContent() {
                       <td className="py-2 pr-3">{st.student_age ?? '—'}</td>
                       <td className="py-2 pr-3">{st.student_class ?? st.age_or_class}</td>
                       <td className="py-2 pr-3">{st.subject_name}</td>
+                      <td className="py-2 pr-3">
+                        {res ? (
+                          <div className="space-y-0.5">
+                            <p>
+                              Score: {res.score} {res.grade ? `(${res.grade})` : ''} · Rank #{res.rank ?? '—'}
+                            </p>
+                            {res.certificate_url && (
+                              <a href={res.certificate_url} target="_blank" rel="noreferrer" className="text-[var(--brand-green)] font-semibold underline">
+                                Download JPG Certificate
+                              </a>
+                            )}
+                            {res.certificate_delivery === 'physical' && (
+                              <p className="text-slate-600">
+                                Physical Certificate: {res.physical_collected ? 'Collected' : 'Ready for Collection'}
+                              </p>
+                            )}
+                          </div>
+                        ) : (
+                          'Pending'
+                        )}
+                      </td>
                       <td className="py-2">
-                        {res ? `Score: ${res.score} · Rank #${res.rank ?? '—'} · Cert: ${res.certificate_code ?? 'Issued'}` : 'Pending'}
+                        <div className="flex flex-col gap-1.5">
+                          <form action={updateStudentAction} className="flex flex-wrap gap-1">
+                            <input type="hidden" name="student_id" value={st.id} />
+                            <input name="student_name" defaultValue={st.student_name} className="w-28 rounded border border-slate-300 px-1.5 py-0.5" />
+                            <select name="gender" defaultValue={st.gender} className="rounded border border-slate-300 px-1 py-0.5">
+                              <option value="male">M</option>
+                              <option value="female">F</option>
+                            </select>
+                            <input name="student_age" type="number" defaultValue={st.student_age ?? ''} placeholder="Age" className="w-12 rounded border border-slate-300 px-1 py-0.5" />
+                            <input name="student_class" defaultValue={st.student_class ?? ''} placeholder="Class" className="w-16 rounded border border-slate-300 px-1 py-0.5" />
+                            <input name="subject_name" defaultValue={st.subject_name} placeholder="Subject" className="w-20 rounded border border-slate-300 px-1 py-0.5" />
+                            <button type="submit" className="rounded bg-slate-800 px-2 py-0.5 font-semibold text-white">
+                              Save
+                            </button>
+                          </form>
+                          <form action={deleteStudentAction}>
+                            <input type="hidden" name="student_id" value={st.id} />
+                            <button type="submit" className="rounded bg-red-50 px-2 py-0.5 font-semibold text-red-700 hover:bg-red-100">
+                              Remove
+                            </button>
+                          </form>
+                        </div>
                       </td>
                     </tr>
                   );

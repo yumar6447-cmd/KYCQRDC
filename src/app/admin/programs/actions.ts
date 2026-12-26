@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import * as XLSX from 'xlsx';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { uploadToBucket } from '@/lib/supabase/storage';
 import { generateStrongPassword } from '@/lib/auth/password';
 import { writeAuditLog } from '@/lib/auth/audit';
 import { sendEmail } from '@/lib/email/resend';
@@ -231,29 +232,118 @@ export async function saveJudgeScoreAction(formData: FormData) {
 
   const programId = String(formData.get('program_id') ?? '');
   const studentId = String(formData.get('student_id') ?? '');
+  const subjectName = String(formData.get('subject_name') ?? '').trim();
   const judgeName = String(formData.get('judge_name') ?? '').trim();
   const score = Number(formData.get('score') ?? 0);
+  const grade = String(formData.get('grade') ?? '').trim();
   const rank = Number(formData.get('rank') ?? 0);
   const publish = formData.get('is_published') === 'on';
 
   if (!programId || !studentId) return;
 
-  const certCode = publish ? `CERT-${Date.now().toString(36).toUpperCase()}` : null;
-
   await ctx.supabase.from('competition_scores').upsert(
     {
       program_id: programId,
       student_id: studentId,
+      subject_name: subjectName || null,
       judge_name: judgeName || null,
       score,
+      grade: grade || null,
       rank: rank > 0 ? rank : null,
       is_published: publish,
-      certificate_code: certCode,
     },
     { onConflict: 'program_id,student_id' }
   );
 
   revalidatePath('/admin/programs');
+  revalidatePath('/school');
+}
+
+export async function addProgramSubjectAction(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  if (!ctx) return;
+
+  const programId = String(formData.get('program_id') ?? '');
+  const name = String(formData.get('name') ?? '').trim();
+  const category = String(formData.get('category') ?? '').trim();
+  if (!programId || !name) return;
+
+  await ctx.supabase.from('program_subjects').insert({
+    program_id: programId,
+    name,
+    category: category || null,
+  });
+
+  revalidatePath('/admin/programs');
+}
+
+export async function removeProgramSubjectAction(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  if (!ctx) return;
+
+  const subjectId = String(formData.get('subject_id') ?? '');
+  if (!subjectId) return;
+
+  await ctx.supabase.from('program_subjects').delete().eq('id', subjectId);
+  revalidatePath('/admin/programs');
+}
+
+export async function saveCertificateAction(formData: FormData) {
+  if (!isSupabaseConfigured()) return;
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('id, role_type, status')
+    .eq('user_id', user.id)
+    .maybeSingle();
+
+  if (!profile || profile.status !== 'active' || !['super_admin', 'executive'].includes(profile.role_type)) {
+    return;
+  }
+
+  const programId = String(formData.get('program_id') ?? '');
+  const studentId = String(formData.get('student_id') ?? '');
+  const delivery = String(formData.get('certificate_delivery') ?? 'online') === 'physical' ? 'physical' : 'online';
+  const physicalCollected = formData.get('physical_collected') === 'on';
+  const certFile = formData.get('certificate_file') as File | null;
+
+  if (!programId || !studentId) return;
+
+  let certificateUrl: string | null = null;
+  if (delivery === 'online' && certFile && certFile.size > 0) {
+    const path = `certificates/${programId}/${studentId}-${Date.now()}.jpg`;
+    const { publicUrl } = await uploadToBucket({
+      bucket: 'certificates',
+      path,
+      file: certFile,
+      fallbackClient: supabase,
+    });
+    certificateUrl = publicUrl ?? null;
+  }
+
+  const certCode = `CERT-${Date.now().toString(36).toUpperCase()}`;
+
+  await supabase.from('competition_scores').upsert(
+    {
+      program_id: programId,
+      student_id: studentId,
+      certificate_delivery: delivery,
+      ...(certificateUrl ? { certificate_url: certificateUrl } : {}),
+      physical_collected: delivery === 'physical' ? physicalCollected : false,
+      collected_at: delivery === 'physical' && physicalCollected ? new Date().toISOString() : null,
+      certificate_code: certCode,
+      is_published: true,
+    },
+    { onConflict: 'program_id,student_id' }
+  );
+
+  revalidatePath('/admin/programs');
+  revalidatePath('/executive/certificates');
   revalidatePath('/school');
 }
 
@@ -369,44 +459,62 @@ function pickSchoolField(row: Record<string, unknown>, keys: string[]): string {
   return '';
 }
 
-export async function importSchoolsCsvAction(formData: FormData) {
+export async function importSchoolsCsvAction(
+  _prev: { success?: string; error?: string },
+  formData: FormData
+): Promise<{ success?: string; error?: string }> {
   const ctx = await requireSuperAdmin();
   const admin = createAdminClient();
-  if (!ctx || !admin) return;
-
-  const file = formData.get('csv_file') as File | null;
-  if (!file || file.size === 0) return;
-
-  const buffer = await file.arrayBuffer();
-  const workbook = XLSX.read(buffer, { type: 'array' });
-  const sheet = workbook.Sheets[workbook.SheetNames[0]];
-  const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet);
-
-  let imported = 0;
-  for (const row of rows) {
-    const name = pickSchoolField(row, ['school_name', 'name']);
-    const email = pickSchoolField(row, ['gmail', 'email', 'e_mail']);
-    if (!name || !email) continue;
-
-    await upsertDirectSchoolRecord(admin, ctx.profile.id, {
-      name,
-      address: pickSchoolField(row, ['school_address', 'address']),
-      headName: pickSchoolField(row, ['head_of_school', 'head_name', 'head']),
-      phone: pickSchoolField(row, ['phone_number', 'phone', 'mobile_number']),
-      schoolNumber: pickSchoolField(row, ['school_number', 'school_no']),
-      email,
-      password: pickSchoolField(row, ['password']),
-    });
-    imported++;
+  if (!ctx || !admin) {
+    return { error: 'Admin permissions or SUPABASE_SERVICE_ROLE_KEY not configured.' };
   }
 
-  await writeAuditLog({
-    actorUserId: ctx.user.id,
-    actorProfileId: ctx.profile.id,
-    action: 'import_schools_csv',
-    targetTable: 'schools',
-    newData: { imported },
-  });
+  const file = formData.get('csv_file') as File | null;
+  if (!file || file.size === 0) {
+    return { error: 'Please select a CSV or Excel file to upload.' };
+  }
 
-  revalidatePath('/admin/programs');
+  try {
+    const buffer = await file.arrayBuffer();
+    const workbook = XLSX.read(buffer, { type: 'array' });
+    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet);
+
+    if (rows.length === 0) {
+      return { error: 'The uploaded file has no data rows.' };
+    }
+
+    let imported = 0;
+    for (const row of rows) {
+      const name = pickSchoolField(row, ['school_name', 'name']);
+      const email = pickSchoolField(row, ['gmail', 'email', 'e_mail']);
+      if (!name || !email) continue;
+
+      await upsertDirectSchoolRecord(admin, ctx.profile.id, {
+        name,
+        address: pickSchoolField(row, ['school_address', 'address']),
+        headName: pickSchoolField(row, ['head_of_school', 'head_name', 'head']),
+        phone: pickSchoolField(row, ['phone_number', 'phone', 'mobile_number']),
+        schoolNumber: pickSchoolField(row, ['school_number', 'school_no']),
+        email,
+        password: pickSchoolField(row, ['password']),
+      });
+      imported++;
+    }
+
+    await writeAuditLog({
+      actorUserId: ctx.user.id,
+      actorProfileId: ctx.profile.id,
+      action: 'import_schools_csv',
+      targetTable: 'schools',
+      newData: { imported },
+    });
+
+    revalidatePath('/admin/programs');
+    return imported > 0
+      ? { success: `Successfully imported ${imported} school(s).` }
+      : { error: 'No valid rows found. Ensure "School Name" and "Gmail" columns exist.' };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : 'Failed to parse CSV/Excel file.' };
+  }
 }

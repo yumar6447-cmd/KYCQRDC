@@ -3,15 +3,19 @@ import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { PortalShell } from '@/components/PortalShell';
+import { CsvImportForm } from '@/components/CsvImportForm';
 import {
   decideSchoolAction,
   createDirectSchoolAction,
   importSchoolsCsvAction,
   createProgramAction,
   removeProgramAction,
+  addProgramSubjectAction,
+  removeProgramSubjectAction,
   toggleSchoolDiscountAction,
   decideSchoolProgramRequestAction,
   saveJudgeScoreAction,
+  saveCertificateAction,
 } from './actions';
 
 async function AdminProgramsContent() {
@@ -34,6 +38,7 @@ async function AdminProgramsContent() {
     { data: pendingSchools },
     { data: approvedSchools },
     { data: programs },
+    { data: subjects },
     { data: requests },
     { data: students },
   ] = await Promise.all([
@@ -43,6 +48,7 @@ async function AdminProgramsContent() {
       .from('programs')
       .select('id, title_en, program_type, base_fee, student_registration_fee, max_students_per_school, min_age, max_age, allowed_classes, is_yearly')
       .order('created_at', { ascending: false }),
+    supabase.from('program_subjects').select('*, programs ( title_en )').order('name'),
     supabase
       .from('school_program_requests')
       .select('*, schools ( name ), programs ( title_en )')
@@ -51,11 +57,11 @@ async function AdminProgramsContent() {
       .from('program_students')
       .select('id, student_name, program_id, subject_name, schools ( name )')
       .order('created_at', { ascending: false })
-      .limit(30),
+      .limit(50),
   ]);
 
   return (
-    <PortalShell title="Schools, Programs & Scores" roleBadge="Super Admin" userName={profile.full_name}>
+    <PortalShell title="Schools, Programs, Subjects, Scores & Certificates" roleBadge="Super Admin" userName={profile.full_name}>
       <div className="mb-4">
         <Link href="/admin" className="text-xs font-semibold text-[var(--brand-green)] hover:underline">
           ← Back to Admin Dashboard
@@ -91,16 +97,11 @@ async function AdminProgramsContent() {
               Columns: <code>School Name</code>, <code>School Address</code>, <code>Head of School</code>,{' '}
               <code>Phone Number</code>, <code>School Number</code>, <code>Gmail</code>, <code>Password</code>.
             </p>
-            <form action={importSchoolsCsvAction} className="space-y-2">
-              <input name="csv_file" type="file" accept=".csv,.xlsx,.xls" required className="block w-full text-xs" />
-              <button type="submit" className="rounded-xl bg-[var(--brand-navy)] px-4 py-2 text-xs font-semibold text-white">
-                Upload &amp; Import Schools
-              </button>
-            </form>
+            <CsvImportForm action={importSchoolsCsvAction} buttonLabel="Upload & Import Schools" />
           </div>
         </section>
 
-        {/* Pending Schools */}
+        {/* Pending Schools & Discount Assignment */}
         <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-5">
           <div>
             <h2 className="text-base font-bold text-slate-900">Pending School Registrations</h2>
@@ -136,7 +137,6 @@ async function AdminProgramsContent() {
             </div>
           </div>
 
-          {/* Assign System School Discount */}
           <div className="border-t border-slate-100 pt-4">
             <h3 className="text-sm font-bold text-slate-900">Select Schools for System Discount (30%)</h3>
             <div className="mt-2 space-y-2 text-xs">
@@ -159,17 +159,14 @@ async function AdminProgramsContent() {
                   </form>
                 </div>
               ))}
-              {(approvedSchools ?? []).length === 0 && (
-                <p className="text-xs text-slate-500">No approved schools yet.</p>
-              )}
             </div>
           </div>
         </section>
 
-        {/* Add / Remove Yearly Program & Student Limits */}
+        {/* Add / Remove Project or Program */}
         <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-5">
           <div>
-            <h2 className="text-base font-bold text-slate-900">Add Project / Program (with Student Limits)</h2>
+            <h2 className="text-base font-bold text-slate-900">Add Project / Program</h2>
             <form action={createProgramAction} className="mt-3 space-y-2.5">
               <input name="title_en" required placeholder="Program Title" className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
               <div className="grid grid-cols-2 gap-2">
@@ -212,7 +209,7 @@ async function AdminProgramsContent() {
           </div>
 
           <div className="border-t border-slate-100 pt-3 space-y-2 text-xs">
-            <h3 className="font-bold text-slate-900">Active Programs (Remove Yearly / Old Programs)</h3>
+            <h3 className="font-bold text-slate-900">Active Projects / Programs</h3>
             {(programs ?? []).map((p) => (
               <div key={p.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2">
                 <div>
@@ -221,9 +218,7 @@ async function AdminProgramsContent() {
                   </p>
                   <p className="text-[11px] text-slate-500">
                     Student Fee: ₦{Number(p.student_registration_fee ?? 0).toLocaleString()}
-                    {p.max_students_per_school ? ` · Max Students: ${p.max_students_per_school}` : ''}
-                    {p.min_age || p.max_age ? ` · Age: ${p.min_age ?? 0}-${p.max_age ?? '∞'}` : ''}
-                    {p.allowed_classes ? ` · Classes: ${p.allowed_classes}` : ''}
+                    {p.max_students_per_school ? ` · Max: ${p.max_students_per_school}` : ''}
                   </p>
                 </div>
                 <form action={removeProgramAction}>
@@ -237,58 +232,75 @@ async function AdminProgramsContent() {
           </div>
         </section>
 
-        {/* School Program Join Requests (with Total Amount & Max Students override) */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-6">
-          <h2 className="text-base font-bold text-slate-900">School Program Join Requests</h2>
-          <div className="mt-3 space-y-3">
-            {(requests ?? []).map((r) => {
-              const sch = r.schools as { name?: string } | null;
-              const prog = r.programs as { title_en?: string } | null;
-              return (
-                <div key={r.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs space-y-2">
-                  <div>
-                    <p className="font-bold text-slate-900">{sch?.name}</p>
-                    <p className="text-slate-600">Program: {prog?.title_en}</p>
+        {/* Add Subjects for Each Project / Program & School Requests */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-5">
+          <div>
+            <h2 className="text-base font-bold text-slate-900">Add Subject for Each Project / Program</h2>
+            <form action={addProgramSubjectAction} className="mt-3 space-y-2.5">
+              <select name="program_id" required className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+                <option value="">Select Project / Program...</option>
+                {(programs ?? []).map((p) => (
+                  <option key={p.id} value={p.id}>{p.title_en}</option>
+                ))}
+              </select>
+              <div className="grid grid-cols-2 gap-2">
+                <input name="name" required placeholder="Subject Name (e.g. Hizb 60)" className="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                <input name="category" placeholder="Category (optional)" className="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+              </div>
+              <button type="submit" className="rounded-xl bg-[var(--brand-navy)] px-4 py-2 text-xs font-semibold text-white">
+                Add Subject
+              </button>
+            </form>
+            <div className="mt-3 space-y-1.5 text-xs">
+              {(subjects ?? []).map((sub) => {
+                const prog = sub.programs as { title_en?: string } | null;
+                return (
+                  <div key={sub.id} className="flex items-center justify-between rounded bg-slate-50 px-2.5 py-1.5">
+                    <span>
+                      <strong>{sub.name}</strong> {sub.category ? `(${sub.category})` : ''} — {prog?.title_en}
+                    </span>
+                    <form action={removeProgramSubjectAction}>
+                      <input type="hidden" name="subject_id" value={sub.id} />
+                      <button type="submit" className="text-red-700 font-semibold">Remove</button>
+                    </form>
                   </div>
-                  <form action={decideSchoolProgramRequestAction} className="space-y-2">
-                    <input type="hidden" name="request_id" value={r.id} />
-                    <div className="grid grid-cols-2 gap-2">
-                      <input
-                        name="assigned_total_amount"
-                        type="number"
-                        min={0}
-                        placeholder="Total Amount to Pay (₦)"
-                        className="rounded border border-slate-300 bg-white px-2 py-1"
-                      />
-                      <input
-                        name="max_students_override"
-                        type="number"
-                        min={1}
-                        placeholder="Max Students Limit"
-                        className="rounded border border-slate-300 bg-white px-2 py-1"
-                      />
-                    </div>
-                    <div className="flex gap-1.5">
-                      <button name="status" value="accepted" type="submit" className="rounded bg-[var(--brand-green)] px-2.5 py-1 font-semibold text-white">
-                        Accept
-                      </button>
-                      <button name="status" value="rejected" type="submit" className="rounded bg-[var(--brand-red)] px-2.5 py-1 font-semibold text-white">
-                        Reject
-                      </button>
-                    </div>
-                  </form>
-                </div>
-              );
-            })}
-            {(requests ?? []).length === 0 && (
-              <p className="text-xs text-slate-500">No pending program join requests.</p>
-            )}
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="border-t border-slate-100 pt-4">
+            <h3 className="text-sm font-bold text-slate-900">School Program Join Requests</h3>
+            <div className="mt-2 space-y-2.5">
+              {(requests ?? []).map((r) => {
+                const sch = r.schools as { name?: string } | null;
+                const prog = r.programs as { title_en?: string } | null;
+                return (
+                  <div key={r.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs space-y-2">
+                    <p className="font-bold text-slate-900">{sch?.name} — {prog?.title_en}</p>
+                    <form action={decideSchoolProgramRequestAction} className="space-y-2">
+                      <input type="hidden" name="request_id" value={r.id} />
+                      <div className="grid grid-cols-2 gap-2">
+                        <input name="assigned_total_amount" type="number" min={0} placeholder="Total Amount (₦)" className="rounded border border-slate-300 bg-white px-2 py-1" />
+                        <input name="max_students_override" type="number" min={1} placeholder="Max Students" className="rounded border border-slate-300 bg-white px-2 py-1" />
+                      </div>
+                      <div className="flex gap-1.5">
+                        <button name="status" value="accepted" type="submit" className="rounded bg-[var(--brand-green)] px-2.5 py-1 font-semibold text-white">Accept</button>
+                        <button name="status" value="rejected" type="submit" className="rounded bg-[var(--brand-red)] px-2.5 py-1 font-semibold text-white">Reject</button>
+                      </div>
+                    </form>
+                  </div>
+                );
+              })}
+              {(requests ?? []).length === 0 && <p className="text-xs text-slate-500">No pending requests.</p>}
+            </div>
           </div>
         </section>
 
-        {/* Judges' Score Entry */}
+        {/* SEPARATED: Judges' Score & Grade Entry */}
         <section className="rounded-2xl border border-slate-200 bg-white p-6">
-          <h2 className="text-base font-bold text-slate-900">Judges&apos; Score &amp; Certificate Entry</h2>
+          <h2 className="text-base font-bold text-slate-900">Judges&apos; Score &amp; Grade Entry</h2>
+          <p className="text-xs text-slate-500 mt-0.5">Enter subject, score, grade, and ranking for participating students.</p>
           <form action={saveJudgeScoreAction} className="mt-3 space-y-2.5">
             <select name="program_id" required className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
               <option value="">Select Program...</option>
@@ -304,16 +316,60 @@ async function AdminProgramsContent() {
                 </option>
               ))}
             </select>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
+              <input name="subject_name" required placeholder="Subject (e.g. Hizb 60)" className="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
               <input name="judge_name" placeholder="Judge Name" className="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-              <input name="score" type="number" step="0.1" required placeholder="Score" className="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <input name="score" type="number" step="0.1" required placeholder="Score (e.g. 95)" className="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+              <input name="grade" required placeholder="Grade (e.g. A / 1st)" className="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
               <input name="rank" type="number" min={1} placeholder="Rank" className="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
             </div>
             <label className="flex items-center gap-2 text-xs text-slate-700">
-              <input type="checkbox" name="is_published" defaultChecked /> Publish Result &amp; Issue Certificate Code
+              <input type="checkbox" name="is_published" defaultChecked /> Publish Result to School
+            </label>
+            <button type="submit" className="rounded-xl bg-[var(--brand-green)] px-4 py-2 text-xs font-semibold text-white">
+              Save Score &amp; Grade
+            </button>
+          </form>
+        </section>
+
+        {/* SEPARATED: Certificate Entry (Online JPG or Physical Collection) */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-6">
+          <h2 className="text-base font-bold text-slate-900">Certificate Entry (Online JPG / Physical)</h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Upload a student&apos;s JPG certificate for online presentation, or mark physical certificate collection.
+          </p>
+          <form action={saveCertificateAction} className="mt-3 space-y-2.5">
+            <select name="program_id" required className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+              <option value="">Select Program...</option>
+              {(programs ?? []).map((p) => (
+                <option key={p.id} value={p.id}>{p.title_en}</option>
+              ))}
+            </select>
+            <select name="student_id" required className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+              <option value="">Select Student...</option>
+              {(students ?? []).map((st) => (
+                <option key={st.id} value={st.id}>
+                  {st.student_name} ({st.subject_name})
+                </option>
+              ))}
+            </select>
+            <select name="certificate_delivery" className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
+              <option value="online">Online Presentation (Upload JPG)</option>
+              <option value="physical">Physical Presentation</option>
+            </select>
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">
+                Certificate Image (JPG format, for Online presentation)
+              </label>
+              <input name="certificate_file" type="file" accept="image/jpeg,image/jpg" className="block w-full text-xs" />
+            </div>
+            <label className="flex items-center gap-2 text-xs text-slate-700">
+              <input type="checkbox" name="physical_collected" /> Physical Certificate Collected
             </label>
             <button type="submit" className="rounded-xl bg-[var(--brand-navy)] px-4 py-2 text-xs font-semibold text-white">
-              Save Score
+              Save Certificate
             </button>
           </form>
         </section>

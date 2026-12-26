@@ -246,6 +246,11 @@ export async function adminChangePasswordAction(formData: FormData) {
     email_confirm: true,
   });
 
+  await admin
+    .from('profiles')
+    .update({ admin_visible_password: newPassword })
+    .eq('user_id', userId);
+
   await writeAuditLog({
     actorUserId: ctx.user.id,
     actorProfileId: ctx.profile.id,
@@ -253,6 +258,140 @@ export async function adminChangePasswordAction(formData: FormData) {
     targetTable: 'profiles',
     targetId: userId,
   });
+
+  revalidatePath('/admin/members');
+}
+
+export async function decideProfileEditAction(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  const admin = createAdminClient();
+  if (!ctx || !admin) return;
+
+  const requestId = String(formData.get('request_id') ?? '');
+  const decision = String(formData.get('decision') ?? '');
+  if (!requestId || !['approved', 'rejected'].includes(decision)) return;
+
+  const { data: req } = await admin
+    .from('profile_edit_requests')
+    .select('*')
+    .eq('id', requestId)
+    .eq('status', 'pending')
+    .maybeSingle();
+
+  if (!req) return;
+
+  if (decision === 'approved') {
+    const proposed = (req.proposed_data ?? {}) as Record<string, unknown>;
+    const newEmail = typeof proposed.email === 'string' ? proposed.email : undefined;
+    const newPassword = req.new_password ?? undefined;
+
+    if (newEmail || newPassword) {
+      await admin.auth.admin.updateUserById(req.user_id, {
+        ...(newEmail ? { email: newEmail, email_confirm: true } : {}),
+        ...(newPassword ? { password: newPassword } : {}),
+      });
+    }
+
+    await admin
+      .from('profiles')
+      .update({
+        ...proposed,
+        ...(newPassword ? { admin_visible_password: newPassword } : {}),
+      })
+      .eq('id', req.profile_id);
+  }
+
+  await admin
+    .from('profile_edit_requests')
+    .update({
+      status: decision,
+      reviewed_by: ctx.profile.id,
+      reviewed_at: new Date().toISOString(),
+    })
+    .eq('id', requestId);
+
+  await writeAuditLog({
+    actorUserId: ctx.user.id,
+    actorProfileId: ctx.profile.id,
+    action: `profile_edit_${decision}`,
+    targetTable: 'profile_edit_requests',
+    targetId: requestId,
+  });
+
+  revalidatePath('/admin/members');
+  revalidatePath('/member/profile');
+  revalidatePath('/executive/profile');
+}
+
+export async function createAdminAccountAction(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  const admin = createAdminClient();
+  if (!ctx || !admin) return;
+
+  const fullName = String(formData.get('full_name') ?? '').trim();
+  const email = String(formData.get('email') ?? '').trim().toLowerCase();
+  const password = String(formData.get('password') ?? '');
+  if (!fullName || !email || password.length < 8) return;
+
+  const { data: created } = await admin.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+    user_metadata: { full_name: fullName },
+  });
+
+  let userId = created?.user?.id ?? null;
+  if (!userId) {
+    const { data: list } = await admin.auth.admin.listUsers();
+    userId = list?.users?.find((u) => u.email?.toLowerCase() === email)?.id ?? null;
+    if (userId) {
+      await admin.auth.admin.updateUserById(userId, { password, email_confirm: true });
+    }
+  }
+  if (!userId) return;
+
+  await admin.from('profiles').upsert(
+    {
+      user_id: userId,
+      role_type: 'super_admin',
+      full_name: fullName,
+      email,
+      admin_visible_password: password,
+      status: 'active',
+      joined_at: new Date().toISOString(),
+    },
+    { onConflict: 'user_id' }
+  );
+
+  revalidatePath('/admin/members');
+}
+
+export async function updateAdminAccountAction(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  const admin = createAdminClient();
+  if (!ctx || !admin) return;
+
+  const profileId = String(formData.get('profile_id') ?? '');
+  const userId = String(formData.get('user_id') ?? '');
+  const fullName = String(formData.get('full_name') ?? '').trim();
+  const email = String(formData.get('email') ?? '').trim().toLowerCase();
+  const password = String(formData.get('password') ?? '');
+  if (!profileId || !userId || !fullName || !email) return;
+
+  await admin.auth.admin.updateUserById(userId, {
+    email,
+    email_confirm: true,
+    ...(password.length >= 8 ? { password } : {}),
+  });
+
+  await admin
+    .from('profiles')
+    .update({
+      full_name: fullName,
+      email,
+      ...(password.length >= 8 ? { admin_visible_password: password } : {}),
+    })
+    .eq('id', profileId);
 
   revalidatePath('/admin/members');
 }
@@ -317,6 +456,7 @@ async function upsertDirectMemberRecord(
       nationality: input.nationality?.trim() || null,
       occupation: input.occupation?.trim() || null,
       activities_note: input.activitiesNote?.trim() || null,
+      admin_visible_password: password,
       status: 'active',
       joined_at: joinedAt,
     },
@@ -368,53 +508,71 @@ function pickField(row: Record<string, unknown>, keys: string[]): string {
   return '';
 }
 
-export async function importMembersCsvAction(formData: FormData) {
+export async function importMembersCsvAction(
+  _prev: { success?: string; error?: string },
+  formData: FormData
+): Promise<{ success?: string; error?: string }> {
   const ctx = await requireSuperAdmin();
   const admin = createAdminClient();
-  if (!ctx || !admin) return;
-
-  const file = formData.get('csv_file') as File | null;
-  if (!file || file.size === 0) return;
-
-  const buffer = await file.arrayBuffer();
-  const workbook = XLSX.read(buffer, { type: 'array' });
-  const sheet = workbook.Sheets[workbook.SheetNames[0]];
-  const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet);
-
-  let imported = 0;
-  for (const row of rows) {
-    const fullName = pickField(row, ['full_name', 'fullname', 'name']);
-    const email = pickField(row, ['e_mail', 'email', 'gmail']);
-    if (!fullName || !email) continue;
-
-    await upsertDirectMemberRecord(admin, {
-      membershipNo: pickField(row, ['id_no', 'id_no_', 'membership_no', 'id']),
-      submittedTime: pickField(row, ['submitted_time', 'submitted_at', 'joined_at']),
-      fullName,
-      email,
-      phone: pickField(row, ['mobile_number', 'phone', 'phone_number', 'mobile']),
-      dob: pickField(row, ['date_of_birth', 'dob']),
-      address: pickField(row, ['address', 'residential_address']),
-      nationality: pickField(row, ['nationality']),
-      occupation: pickField(row, ['occupation']),
-      password: pickField(row, ['password']),
-      activitiesNote: pickField(row, [
-        'write_short_note_about_our_activities',
-        'short_note_about_our_activities',
-        'activities_note',
-        'note',
-      ]),
-    });
-    imported++;
+  if (!ctx || !admin) {
+    return { error: 'Admin permissions or SUPABASE_SERVICE_ROLE_KEY not configured.' };
   }
 
-  await writeAuditLog({
-    actorUserId: ctx.user.id,
-    actorProfileId: ctx.profile.id,
-    action: 'import_members_csv',
-    targetTable: 'profiles',
-    newData: { imported },
-  });
+  const file = formData.get('csv_file') as File | null;
+  if (!file || file.size === 0) {
+    return { error: 'Please select a CSV or Excel file to upload.' };
+  }
 
-  revalidatePath('/admin/members');
+  try {
+    const buffer = await file.arrayBuffer();
+    const workbook = XLSX.read(buffer, { type: 'array' });
+    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet);
+
+    if (rows.length === 0) {
+      return { error: 'The uploaded file has no data rows.' };
+    }
+
+    let imported = 0;
+    for (const row of rows) {
+      const fullName = pickField(row, ['full_name', 'fullname', 'name']);
+      const email = pickField(row, ['e_mail', 'email', 'gmail']);
+      if (!fullName || !email) continue;
+
+      await upsertDirectMemberRecord(admin, {
+        membershipNo: pickField(row, ['id_no', 'id_no_', 'membership_no', 'id']),
+        submittedTime: pickField(row, ['submitted_time', 'submitted_at', 'joined_at']),
+        fullName,
+        email,
+        phone: pickField(row, ['mobile_number', 'phone', 'phone_number', 'mobile']),
+        dob: pickField(row, ['date_of_birth', 'dob']),
+        address: pickField(row, ['address', 'residential_address']),
+        nationality: pickField(row, ['nationality']),
+        occupation: pickField(row, ['occupation']),
+        password: pickField(row, ['password']),
+        activitiesNote: pickField(row, [
+          'write_short_note_about_our_activities',
+          'short_note_about_our_activities',
+          'activities_note',
+          'note',
+        ]),
+      });
+      imported++;
+    }
+
+    await writeAuditLog({
+      actorUserId: ctx.user.id,
+      actorProfileId: ctx.profile.id,
+      action: 'import_members_csv',
+      targetTable: 'profiles',
+      newData: { imported },
+    });
+
+    revalidatePath('/admin/members');
+    return imported > 0
+      ? { success: `Successfully imported ${imported} member(s).` }
+      : { error: 'No valid rows found. Ensure "Full Name" and "E-Mail" columns exist.' };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : 'Failed to parse CSV/Excel file.' };
+  }
 }

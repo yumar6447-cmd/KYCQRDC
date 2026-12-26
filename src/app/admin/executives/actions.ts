@@ -115,6 +115,71 @@ export async function assignTenureAction(formData: FormData) {
   revalidatePath('/executives');
 }
 
+export async function changeExecutivePositionAction(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  if (!ctx) return;
+
+  const tenureId = String(formData.get('tenure_id') ?? '');
+  const newOfficeId = String(formData.get('office_id') ?? '');
+  if (!tenureId || !newOfficeId) return;
+
+  await ctx.supabase
+    .from('office_tenures')
+    .update({ office_id: newOfficeId })
+    .eq('id', tenureId);
+
+  await writeAuditLog({
+    actorUserId: ctx.user.id,
+    actorProfileId: ctx.profile.id,
+    action: 'change_executive_position',
+    targetTable: 'office_tenures',
+    targetId: tenureId,
+    newData: { office_id: newOfficeId },
+  });
+
+  revalidatePath('/admin/executives');
+  revalidatePath('/executives');
+}
+
+export async function removeExecutiveAction(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  if (!ctx) return;
+
+  const tenureId = String(formData.get('tenure_id') ?? '');
+  const profileId = String(formData.get('profile_id') ?? '');
+  if (!tenureId || !profileId) return;
+
+  await ctx.supabase
+    .from('office_tenures')
+    .update({ is_active: false })
+    .eq('id', tenureId);
+
+  const { count } = await ctx.supabase
+    .from('office_tenures')
+    .select('*', { count: 'exact', head: true })
+    .eq('profile_id', profileId)
+    .eq('is_active', true);
+
+  if (!count || count === 0) {
+    await ctx.supabase
+      .from('profiles')
+      .update({ role_type: 'member' })
+      .eq('id', profileId)
+      .neq('role_type', 'super_admin');
+  }
+
+  await writeAuditLog({
+    actorUserId: ctx.user.id,
+    actorProfileId: ctx.profile.id,
+    action: 'remove_executive',
+    targetTable: 'office_tenures',
+    targetId: tenureId,
+  });
+
+  revalidatePath('/admin/executives');
+  revalidatePath('/executives');
+}
+
 export async function assignTaskAction(formData: FormData) {
   const ctx = await requireSuperAdmin();
   if (!ctx) return;
@@ -182,5 +247,5 @@ export async function createSubCommitteeAction(formData: FormData) {
   });
 
   revalidatePath('/admin/executives');
-  revalidatePath('/executive/sub-committees');
+  revalidatePath('/member/sub-committees');
 }

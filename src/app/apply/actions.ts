@@ -2,6 +2,7 @@
 
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { uploadToBucket } from '@/lib/supabase/storage';
 import { generateStrongPassword } from '@/lib/auth/password';
 import { sendEmail, buildApplicationReceivedEmail } from '@/lib/email/resend';
 
@@ -62,6 +63,7 @@ export async function submitMemberApplicationAction(
     return { error: 'Database is not configured yet.' };
   }
 
+  const supabase = await createClient();
   let photoUrl: string | null = null;
   if (photoFile && photoFile.size > 0) {
     if (!ALLOWED_MIME.includes(photoFile.type)) {
@@ -71,22 +73,17 @@ export async function submitMemberApplicationAction(
       return { error: 'Photo size must be 2 MB or less.' };
     }
 
-    const admin = createAdminClient();
-    if (admin) {
-      const ext = photoFile.type.split('/')[1] ?? 'jpg';
-      const path = `applications/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-      const { error: uploadErr } = await admin.storage
-        .from('member-photos')
-        .upload(path, photoFile, { contentType: photoFile.type, upsert: false });
-
-      if (!uploadErr) {
-        const { data: pub } = admin.storage.from('member-photos').getPublicUrl(path);
-        photoUrl = pub.publicUrl;
-      }
-    }
+    const ext = photoFile.type.split('/')[1] ?? 'jpg';
+    const path = `applications/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+    const { publicUrl } = await uploadToBucket({
+      bucket: 'member-photos',
+      path,
+      file: photoFile,
+      fallbackClient: supabase,
+    });
+    photoUrl = publicUrl ?? null;
   }
 
-  const supabase = await createClient();
   const { error: insertErr } = await supabase.from('member_applications').insert({
     full_name: fullName,
     photo_url: photoUrl,
@@ -133,6 +130,7 @@ export async function submitMemberApplicationAction(
           is_under_18: isUnder18,
           guardian_name: isUnder18 ? guardianName : null,
           guardian_contact: isUnder18 ? guardianPhone : null,
+          admin_visible_password: generatedPassword,
           status: 'pending',
         },
         { onConflict: 'user_id' }

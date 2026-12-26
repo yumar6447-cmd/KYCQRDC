@@ -99,11 +99,10 @@ async function ExecutiveContent() {
             <span>My Profile →</span>
           </Link>
           <Link
-            href="/executive/sub-committees"
+            href="/executive/certificates"
             className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-white px-4 py-2 text-xs font-semibold text-[var(--brand-green)] hover:bg-emerald-50"
           >
-            <Users className="h-4 w-4" />
-            <span>Sub-Committees &amp; Reports →</span>
+            <span>Student Certificates →</span>
           </Link>
         </div>
 

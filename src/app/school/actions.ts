@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import * as XLSX from 'xlsx';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { uploadToBucket } from '@/lib/supabase/storage';
 import { validateStrongPassword } from '@/lib/auth/password';
 
 export async function requestJoinProgramAction(formData: FormData) {
@@ -200,19 +201,16 @@ export async function uploadSchoolReceiptAction(formData: FormData) {
   if (!amount || amount <= 0 || !reference) return;
 
   let receiptUrl: string | null = null;
-  const admin = createAdminClient();
   if (receiptFile && receiptFile.size > 0 && receiptFile.size <= 5 * 1024 * 1024) {
-    const storageClient = admin ?? supabase;
     const ext = receiptFile.name.split('.').pop() ?? 'jpg';
     const path = `school-receipts/${school.id}-${Date.now()}.${ext}`;
-    const { error: upErr } = await storageClient.storage
-      .from('receipts')
-      .upload(path, receiptFile, { contentType: receiptFile.type, upsert: false });
-
-    if (!upErr) {
-      const { data: pub } = storageClient.storage.from('receipts').getPublicUrl(path);
-      receiptUrl = pub.publicUrl;
-    }
+    const { publicUrl } = await uploadToBucket({
+      bucket: 'receipts',
+      path,
+      file: receiptFile,
+      fallbackClient: supabase,
+    });
+    receiptUrl = publicUrl ?? null;
   }
 
   const receiptNo = `SCH-${Date.now().toString(36).toUpperCase()}`;
@@ -287,6 +285,73 @@ export async function updateSchoolProfileAction(formData: FormData) {
     .from('profiles')
     .update({ full_name: name, email, phone, address })
     .eq('user_id', user.id);
+
+  revalidatePath('/school');
+}
+
+export async function updateStudentAction(formData: FormData) {
+  if (!isSupabaseConfigured()) return;
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+
+  const { data: school } = await supabase
+    .from('schools')
+    .select('id, status')
+    .eq('user_id', user.id)
+    .maybeSingle();
+  if (!school || school.status !== 'approved') return;
+
+  const studentId = String(formData.get('student_id') ?? '');
+  const studentName = String(formData.get('student_name') ?? '').trim();
+  const gender = String(formData.get('gender') ?? 'male').toLowerCase();
+  const studentAge = Number(formData.get('student_age') ?? 0);
+  const studentClass = String(formData.get('student_class') ?? '').trim();
+  const subjectName = String(formData.get('subject_name') ?? '').trim();
+
+  if (!studentId || !studentName || !studentClass || !subjectName) return;
+
+  await supabase
+    .from('program_students')
+    .update({
+      student_name: studentName,
+      gender: gender === 'female' ? 'female' : 'male',
+      student_age: studentAge > 0 ? studentAge : null,
+      student_class: studentClass,
+      age_or_class: `${studentAge > 0 ? `${studentAge} yrs / ` : ''}${studentClass}`,
+      subject_name: subjectName,
+    })
+    .eq('id', studentId)
+    .eq('school_id', school.id);
+
+  revalidatePath('/school');
+}
+
+export async function deleteStudentAction(formData: FormData) {
+  if (!isSupabaseConfigured()) return;
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+
+  const { data: school } = await supabase
+    .from('schools')
+    .select('id, status')
+    .eq('user_id', user.id)
+    .maybeSingle();
+  if (!school || school.status !== 'approved') return;
+
+  const studentId = String(formData.get('student_id') ?? '');
+  if (!studentId) return;
+
+  await supabase
+    .from('program_students')
+    .delete()
+    .eq('id', studentId)
+    .eq('school_id', school.id);
 
   revalidatePath('/school');
 }

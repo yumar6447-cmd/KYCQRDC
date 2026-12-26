@@ -57,8 +57,27 @@ export async function proxy(request: NextRequest) {
       return NextResponse.redirect(new URL('/login?error=unauthorized', request.url));
     }
 
-    if (pathname.startsWith('/executive') && !['executive', 'super_admin'].includes(profile.role_type)) {
-      return NextResponse.redirect(new URL('/login?error=unauthorized', request.url));
+    if (pathname.startsWith('/executive')) {
+      if (!['executive', 'super_admin'].includes(profile.role_type)) {
+        return NextResponse.redirect(new URL('/login?error=unauthorized', request.url));
+      }
+      if (profile.role_type === 'executive') {
+        const { data: profRow } = await supabase
+          .from('profiles')
+          .select('id')
+          .eq('user_id', user.id)
+          .maybeSingle();
+        if (profRow) {
+          const { count } = await supabase
+            .from('office_tenures')
+            .select('*', { count: 'exact', head: true })
+            .eq('profile_id', profRow.id)
+            .eq('is_active', true);
+          if (!count || count === 0) {
+            return NextResponse.redirect(new URL('/login?error=unauthorized', request.url));
+          }
+        }
+      }
     }
 
     if (pathname.startsWith('/school') && !['school', 'super_admin'].includes(profile.role_type)) {

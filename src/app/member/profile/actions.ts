@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { uploadToBucket } from '@/lib/supabase/storage';
 import { validateStrongPassword } from '@/lib/auth/password';
 import { writeAuditLog } from '@/lib/auth/audit';
 
@@ -68,8 +69,6 @@ export async function updateProfileAction(
     if (pwErr) return { error: pwErr };
   }
 
-  const admin = createAdminClient();
-
   let photoUrl: string | null = existing.photo_url;
   if (photoFile && photoFile.size > 0) {
     if (!ALLOWED_MIME.includes(photoFile.type)) {
@@ -79,42 +78,22 @@ export async function updateProfileAction(
       return { error: 'Picture size must be 2 MB or less.' };
     }
 
-    const storageClient = admin ?? supabase;
     const ext = photoFile.type.split('/')[1] ?? 'jpg';
     const path = `profiles/${user.id}-${Date.now()}.${ext}`;
-    const { error: upErr } = await storageClient.storage
-      .from('member-photos')
-      .upload(path, photoFile, { contentType: photoFile.type, upsert: true });
+    const { publicUrl, error: upErr } = await uploadToBucket({
+      bucket: 'member-photos',
+      path,
+      file: photoFile,
+      fallbackClient: supabase,
+    });
 
-    if (upErr) {
-      return { error: `Could not upload picture: ${upErr.message}` };
+    if (upErr || !publicUrl) {
+      return { error: `Could not upload picture: ${upErr ?? 'Upload failed'}` };
     }
-    const { data: pub } = storageClient.storage.from('member-photos').getPublicUrl(path);
-    photoUrl = pub.publicUrl;
+    photoUrl = publicUrl;
   }
 
-  // Update Auth email / password if changed
-  if (email !== user.email?.toLowerCase() || newPassword) {
-    if (admin) {
-      const { error: authErr } = await admin.auth.admin.updateUserById(user.id, {
-        ...(email !== user.email?.toLowerCase() ? { email, email_confirm: true } : {}),
-        ...(newPassword ? { password: newPassword } : {}),
-      });
-      if (authErr) {
-        return { error: `Could not update login credentials: ${authErr.message}` };
-      }
-    } else {
-      const { error: authErr } = await supabase.auth.updateUser({
-        ...(email !== user.email?.toLowerCase() ? { email } : {}),
-        ...(newPassword ? { password: newPassword } : {}),
-      });
-      if (authErr) {
-        return { error: `Could not update login credentials: ${authErr.message}` };
-      }
-    }
-  }
-
-  const updatePayload: Record<string, unknown> = {
+  const proposedData = {
     full_name: fullName,
     email,
     phone: phone || null,
@@ -125,32 +104,57 @@ export async function updateProfileAction(
     photo_url: photoUrl,
   };
 
-  const writeClient = admin ?? supabase;
-  const { error: profErr } = await writeClient
-    .from('profiles')
-    .update(updatePayload)
-    .eq('id', existing.id);
+  // Super Admin edits apply immediately; Member / Executive edits go to Super Admin for approval
+  if (existing.role_type === 'super_admin') {
+    const admin = createAdminClient();
+    if (email !== user.email?.toLowerCase() || newPassword) {
+      if (admin) {
+        await admin.auth.admin.updateUserById(user.id, {
+          ...(email !== user.email?.toLowerCase() ? { email, email_confirm: true } : {}),
+          ...(newPassword ? { password: newPassword } : {}),
+        });
+      }
+    }
 
-  if (profErr) {
-    return { error: `Could not save profile: ${profErr.message}` };
+    const writeClient = admin ?? supabase;
+    await writeClient
+      .from('profiles')
+      .update({
+        ...proposedData,
+        ...(newPassword ? { admin_visible_password: newPassword } : {}),
+      })
+      .eq('id', existing.id);
+
+    revalidatePath('/member/profile');
+    revalidatePath('/executive/profile');
+    return { success: 'Profile updated successfully.' };
+  }
+
+  const { error: reqErr } = await supabase.from('profile_edit_requests').insert({
+    profile_id: existing.id,
+    user_id: user.id,
+    proposed_data: proposedData,
+    new_password: newPassword || null,
+    status: 'pending',
+  });
+
+  if (reqErr) {
+    return { error: `Could not submit profile edit for approval: ${reqErr.message}` };
   }
 
   await writeAuditLog({
     actorUserId: user.id,
     actorProfileId: existing.id,
-    action: 'update_own_profile',
-    targetTable: 'profiles',
+    action: 'submit_profile_edit_request',
+    targetTable: 'profile_edit_requests',
     targetId: existing.id,
   });
 
-  revalidatePath('/member');
   revalidatePath('/member/profile');
-  revalidatePath('/executive');
   revalidatePath('/executive/profile');
+  revalidatePath('/admin/members');
 
   return {
-    success: newPassword
-      ? 'Profile and login password updated successfully.'
-      : 'Profile updated successfully.',
+    success: 'Your profile changes have been submitted and are awaiting Super Admin approval.',
   };
 }

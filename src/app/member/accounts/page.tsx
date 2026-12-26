@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { PortalShell } from '@/components/PortalShell';
+import { BankAccountCard } from '@/components/BankAccountCard';
 
 async function MemberAccountsContent() {
   if (!isSupabaseConfigured()) redirect('/login');
@@ -106,6 +107,8 @@ async function MemberAccountsContent() {
               <p className="text-xl font-extrabold text-slate-900">₦{ownBalance.toLocaleString()}</p>
             </div>
           </div>
+
+          <BankAccountCard />
 
           {paystackOn && ownBalance > 0 && (
             <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900 flex items-center justify-between">
