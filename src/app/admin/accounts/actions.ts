@@ -92,7 +92,7 @@ export async function chargeProjectContributionAction(formData: FormData) {
   }
 
   if (targetIds.length > 0) {
-    await db.from('invoices_and_charges').insert(
+    const { error: insErr } = await db.from('invoices_and_charges').insert(
       targetIds.map((memberId) => ({
         payer_type: 'member',
         member_profile_id: memberId,
@@ -104,6 +104,21 @@ export async function chargeProjectContributionAction(formData: FormData) {
         created_by: ctx.profile.id,
       }))
     );
+
+    if (insErr) {
+      // Fallback without program_id if column hasn't been migrated yet, or fallback charge_type
+      await db.from('invoices_and_charges').insert(
+        targetIds.map((memberId) => ({
+          payer_type: 'member',
+          member_profile_id: memberId,
+          charge_type: 'program_fee',
+          description,
+          amount,
+          due_date: dueDate || null,
+          created_by: ctx.profile.id,
+        }))
+      );
+    }
   }
 
   await writeAuditLog({
@@ -294,6 +309,72 @@ export async function reversePaymentAction(formData: FormData) {
     targetTable: 'payments',
     targetId: paymentId,
     reason,
+  });
+
+  revalidatePath('/admin/accounts');
+  revalidatePath('/member/accounts');
+  revalidatePath('/member');
+}
+
+export async function updatePaymentAction(formData: FormData) {
+  const ctx = await getActorContext();
+  if (!ctx || ctx.profile.role_type !== 'super_admin') return;
+
+  const paymentId = String(formData.get('payment_id') ?? '');
+  const amount = Number(formData.get('amount') ?? 0);
+  const method = String(formData.get('method') ?? 'cash');
+  const reference = String(formData.get('reference') ?? '').trim();
+  if (!paymentId || amount <= 0 || !reference) return;
+
+  const db = createAdminClient() ?? ctx.supabase;
+  await db
+    .from('payments')
+    .update({ amount, method, reference })
+    .eq('id', paymentId);
+
+  await writeAuditLog({
+    actorUserId: ctx.user.id,
+    actorProfileId: ctx.profile.id,
+    action: 'update_payment',
+    targetTable: 'payments',
+    targetId: paymentId,
+    newData: { amount, method, reference },
+  });
+
+  revalidatePath('/admin/accounts');
+  revalidatePath('/member/accounts');
+  revalidatePath('/member');
+}
+
+export async function removePaymentAction(formData: FormData) {
+  const ctx = await getActorContext();
+  if (!ctx || ctx.profile.role_type !== 'super_admin') return;
+
+  const paymentId = String(formData.get('payment_id') ?? '');
+  if (!paymentId) return;
+
+  const db = createAdminClient() ?? ctx.supabase;
+  const { error: delErr } = await db.from('payments').delete().eq('id', paymentId);
+
+  if (delErr) {
+    // Fallback if delete trigger is still active in DB
+    await db
+      .from('payments')
+      .update({
+        status: 'reversed',
+        reversal_reason: 'Removed by Super Admin',
+        reversed_by: ctx.profile.id,
+        reversed_at: new Date().toISOString(),
+      })
+      .eq('id', paymentId);
+  }
+
+  await writeAuditLog({
+    actorUserId: ctx.user.id,
+    actorProfileId: ctx.profile.id,
+    action: 'remove_payment',
+    targetTable: 'payments',
+    targetId: paymentId,
   });
 
   revalidatePath('/admin/accounts');

@@ -1487,3 +1487,5 @@ CREATE POLICY "Sub-committee leader updates own sub-committee"
   ON public.sub_committees FOR UPDATE
   USING (leader_id = public.current_profile_id())
   WITH CHECK (leader_id = public.current_profile_id());
+-- Phase 17: Allow Super Admin to Edit or Remove Payments (while still logging to audit_logs)
+DROP TRIGGER IF EXISTS trg_no_delete_payments ON public.payments;

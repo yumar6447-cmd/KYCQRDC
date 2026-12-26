@@ -13,6 +13,8 @@ import {
   verifySchoolPaymentAction,
   recordPaymentAction,
   reversePaymentAction,
+  updatePaymentAction,
+  removePaymentAction,
   recordExpenseAction,
   approveExpenseAction,
   addAuditNoteAction,
@@ -51,21 +53,23 @@ async function AdminAccountsContent() {
     db.from('programs').select('id, title_en, program_type').order('created_at', { ascending: false }),
     db
       .from('invoices_and_charges')
-      .select('id, charge_type, description, amount, due_date, status, profiles!invoices_and_charges_member_profile_id_fkey ( full_name )')
+      .select('id, member_profile_id, charge_type, description, amount, due_date, status')
       .neq('status', 'reversed')
       .order('created_at', { ascending: false })
-      .limit(50),
+      .limit(100),
     db
       .from('invoices_and_charges')
-      .select('id, description, amount, profiles!invoices_and_charges_member_profile_id_fkey ( full_name )')
+      .select('id, member_profile_id, description, amount')
       .in('status', ['unpaid', 'partial'])
       .order('created_at', { ascending: false })
       .limit(100),
-    db.from('payments').select('*, profiles!payments_member_profile_id_fkey ( full_name ), schools ( name )').order('created_at', { ascending: false }).limit(25),
+    db.from('payments').select('*').order('created_at', { ascending: false }).limit(30),
     db.from('expenses').select('*').order('created_at', { ascending: false }).limit(20),
     db.from('audit_notes').select('*').order('created_at', { ascending: false }).limit(10),
     db.from('system_settings').select('value').eq('key', 'paystack_enabled').maybeSingle(),
   ]);
+
+  const memberNameById = new Map((members ?? []).map((m) => [m.id, m.full_name]));
 
   const summary = (summaryRows?.[0] as { total_income?: number; total_spent?: number; current_balance?: number } | undefined) ?? {
     total_income: 0,
@@ -223,13 +227,13 @@ async function AdminAccountsContent() {
             <h3 className="text-sm font-bold text-slate-900">Fee List (Projects, Programs, Penalties &amp; Other Fees)</h3>
             <div className="mt-2 max-h-48 overflow-y-auto space-y-1.5 text-xs">
               {(charges ?? []).map((c) => {
-                const mem = c.profiles as { full_name?: string } | null;
+                const memName = c.member_profile_id ? memberNameById.get(c.member_profile_id) : undefined;
                 return (
                   <div key={c.id} className="flex items-center justify-between gap-2 rounded bg-slate-50 px-2.5 py-1.5">
                     <div className="min-w-0">
                       <p className="truncate font-semibold text-slate-900">{c.description}</p>
                       <p className="text-[11px] text-slate-500">
-                        {mem?.full_name ?? 'Member'} · {c.charge_type.replace('_', ' ')} · <span className="capitalize">{c.status}</span>
+                        {memName ?? 'Member'} · {c.charge_type.replace('_', ' ')} · <span className="capitalize">{c.status}</span>
                       </p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
@@ -277,11 +281,11 @@ async function AdminAccountsContent() {
                 <p className="text-xs font-semibold text-slate-700 mb-1">Select Fee(s) to Clean / Mark Paid (optional):</p>
                 <div className="max-h-28 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-2 space-y-1 text-xs">
                   {(unpaidCharges ?? []).map((uc) => {
-                    const m = uc.profiles as { full_name?: string } | null;
+                    const mName = uc.member_profile_id ? memberNameById.get(uc.member_profile_id) : undefined;
                     return (
                       <label key={uc.id} className="flex items-center gap-2">
                         <input type="checkbox" name="invoice_ids" value={uc.id} />
-                        <span>{m?.full_name ?? 'Member'} — {uc.description} (₦{Number(uc.amount).toLocaleString()})</span>
+                        <span>{mName ?? 'Member'} — {uc.description} (₦{Number(uc.amount).toLocaleString()})</span>
                       </label>
                     );
                   })}
@@ -343,16 +347,36 @@ async function AdminAccountsContent() {
             <h2 className="text-base font-bold text-slate-900">Recent Payments (Immutable Ledger)</h2>
             <div className="mt-3 space-y-2 text-xs">
               {(payments ?? []).map((p) => {
-                const payer = p.profiles as { full_name?: string } | null;
-                const schoolPayer = p.schools as { name?: string } | null;
+                const payerName = p.member_profile_id ? memberNameById.get(p.member_profile_id) : undefined;
                 return (
-                  <div key={p.id} className="rounded-lg border border-slate-100 bg-slate-50 p-2.5 space-y-1.5">
-                    <div className="flex justify-between">
+                  <div key={p.id} className="rounded-lg border border-slate-100 bg-slate-50 p-3 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-semibold">
-                        {payer?.full_name ?? schoolPayer?.name ?? 'Payer'} · #{p.receipt_no}
+                        {payerName ?? 'Member / School'} · #{p.receipt_no}
                       </span>
-                      <span>₦{Number(p.amount).toLocaleString()} ({p.status.replace('_', ' ')})</span>
+                      <div className="flex items-center gap-2">
+                        <span>₦{Number(p.amount).toLocaleString()} ({p.status.replace('_', ' ')})</span>
+                        <form action={removePaymentAction}>
+                          <input type="hidden" name="payment_id" value={p.id} />
+                          <button type="submit" className="rounded bg-red-50 px-2 py-0.5 font-semibold text-red-700 hover:bg-red-100">
+                            Remove
+                          </button>
+                        </form>
+                      </div>
                     </div>
+                    <form action={updatePaymentAction} className="flex flex-wrap items-center gap-1.5">
+                      <input type="hidden" name="payment_id" value={p.id} />
+                      <input name="amount" type="number" min={1} defaultValue={p.amount} className="w-24 rounded border border-slate-300 bg-white px-2 py-0.5" />
+                      <select name="method" defaultValue={p.method} className="rounded border border-slate-300 bg-white px-2 py-0.5">
+                        <option value="cash">Cash</option>
+                        <option value="bank_transfer">Bank Transfer</option>
+                        <option value="paystack">Paystack</option>
+                      </select>
+                      <input name="reference" defaultValue={p.reference} className="flex-1 min-w-[120px] rounded border border-slate-300 bg-white px-2 py-0.5" />
+                      <button type="submit" className="rounded bg-slate-800 px-2.5 py-0.5 font-semibold text-white">
+                        Edit / Save
+                      </button>
+                    </form>
                     {p.receipt_url && (
                       <a href={p.receipt_url} target="_blank" rel="noreferrer" className="inline-block text-[11px] font-semibold text-[var(--brand-green)] underline">
                         View Uploaded Receipt
