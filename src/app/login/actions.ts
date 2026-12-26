@@ -33,12 +33,32 @@ export async function signInAction(
   _prevState: LoginState,
   formData: FormData
 ): Promise<LoginState> {
-  const email = String(formData.get('email') ?? '').trim().toLowerCase();
+  const rawIdentifier = String(formData.get('email') ?? '').trim();
   const password = String(formData.get('password') ?? '');
   const selectedRole = String(formData.get('role') ?? 'member') as PortalRole;
 
-  if (!email || !password) {
-    return { error: 'Email and password are required.' };
+  if (!rawIdentifier || !password) {
+    return {
+      error: `${selectedRole === 'school' ? 'School Name' : 'Email'} and password are required.`,
+    };
+  }
+
+  let email = rawIdentifier.toLowerCase();
+  if (selectedRole === 'school' && !rawIdentifier.includes('@')) {
+    const adminLookup = createAdminClient();
+    if (!adminLookup) {
+      return { error: 'School Name login requires SUPABASE_SERVICE_ROLE_KEY on the server.' };
+    }
+    const { data: schoolRow } = await adminLookup
+      .from('schools')
+      .select('email, status')
+      .ilike('name', rawIdentifier)
+      .maybeSingle();
+
+    if (!schoolRow?.email) {
+      return { error: `No registered school found with name "${rawIdentifier}".` };
+    }
+    email = schoolRow.email.toLowerCase();
   }
 
   const hdrs = await headers();

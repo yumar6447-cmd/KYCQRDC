@@ -2,15 +2,14 @@
 
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { generateStrongPassword } from '@/lib/auth/password';
 import { sendEmail } from '@/lib/email/resend';
 
 export interface SchoolRegState {
   success?: string;
   error?: string;
   credentials?: {
+    schoolName: string;
     email: string;
-    password: string;
   };
 }
 
@@ -25,42 +24,52 @@ export async function submitSchoolRegistrationAction(
   const phone = String(formData.get('phone') ?? '').trim();
   const email = String(formData.get('email') ?? '').trim().toLowerCase();
   const count = Number(formData.get('student_count_estimate') ?? 0);
+  const password = String(formData.get('password') ?? '');
+  const confirmPassword = String(formData.get('confirm_password') ?? '');
 
-  if (!name || !address || !headName || !contactPerson || !phone || !email) {
-    return { error: 'Please complete all required school registration fields.' };
+  if (!name || !address || !headName || !contactPerson || !phone || !email || !password) {
+    return { error: 'Please complete all required school registration fields and set a password.' };
+  }
+
+  if (password.length < 8) {
+    return { error: 'Password must be at least 8 characters long.' };
+  }
+
+  if (password !== confirmPassword) {
+    return { error: 'Passwords do not match.' };
   }
 
   if (!isSupabaseConfigured()) {
     return { error: 'Database is not configured yet.' };
   }
 
-  const supabase = await createClient();
-  const { data: schoolRow, error } = await supabase
-    .from('schools')
-    .insert({
-      name,
-      address,
-      head_name: headName,
-      contact_person: contactPerson,
-      phone,
-      email,
-      student_count_estimate: Number.isFinite(count) ? count : 0,
-      status: 'pending',
-    })
-    .select('id')
-    .single();
-
-  if (error || !schoolRow) {
-    return { error: 'Could not submit school registration. Please try again.' };
-  }
-
-  let generatedPassword: string | null = null;
   const admin = createAdminClient();
+  let schoolId: string | null = null;
+
   if (admin) {
-    generatedPassword = generateStrongPassword();
+    const { data: schoolRow, error } = await admin
+      .from('schools')
+      .insert({
+        name,
+        address,
+        head_name: headName,
+        contact_person: contactPerson,
+        phone,
+        email,
+        student_count_estimate: Number.isFinite(count) ? count : 0,
+        status: 'pending',
+      })
+      .select('id')
+      .single();
+
+    if (error || !schoolRow) {
+      return { error: `Could not submit school registration: ${error?.message ?? 'Unknown error'}` };
+    }
+    schoolId = schoolRow.id;
+
     const { data: createdUser } = await admin.auth.admin.createUser({
       email,
-      password: generatedPassword,
+      password,
       email_confirm: true,
       user_metadata: { full_name: name },
     });
@@ -86,9 +95,24 @@ export async function submitSchoolRegistrationAction(
       await admin
         .from('schools')
         .update({ user_id: createdUser.user.id, profile_id: prof?.id ?? null })
-        .eq('id', schoolRow.id);
-    } else {
-      generatedPassword = null;
+        .eq('id', schoolId);
+    }
+  } else {
+    // Public anon insert (must not chain .select() due to RLS SELECT restriction on unauthenticated users)
+    const supabase = await createClient();
+    const { error } = await supabase.from('schools').insert({
+      name,
+      address,
+      head_name: headName,
+      contact_person: contactPerson,
+      phone,
+      email,
+      student_count_estimate: Number.isFinite(count) ? count : 0,
+      status: 'pending',
+    });
+
+    if (error) {
+      return { error: `Could not submit school registration: ${error.message}` };
     }
   }
 
@@ -99,7 +123,7 @@ export async function submitSchoolRegistrationAction(
   });
 
   return {
-    success: 'School registration submitted and pending Admin approval. A confirmation email has been sent.',
-    credentials: generatedPassword ? { email, password: generatedPassword } : undefined,
+    success: 'School registration submitted and pending Admin approval.',
+    credentials: { schoolName: name, email },
   };
 }

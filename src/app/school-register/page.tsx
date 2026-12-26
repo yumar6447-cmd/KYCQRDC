@@ -1,14 +1,36 @@
 'use client';
 
-import { useActionState } from 'react';
+import { useActionState, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, School } from 'lucide-react';
+import { ArrowLeft, School, KeyRound } from 'lucide-react';
 import { submitSchoolRegistrationAction, type SchoolRegState } from './actions';
 
 const initialState: SchoolRegState = {};
 
+function makeStrongPassword(): string {
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const lower = 'abcdefghijkmnopqrstuvwxyz';
+  const digits = '23456789';
+  const symbols = '@#$%&*!';
+  const all = upper + lower + digits + symbols;
+  const pick = (pool: string) => pool[Math.floor(Math.random() * pool.length)];
+  const chars = [pick(upper), pick(lower), pick(digits), pick(symbols)];
+  for (let i = chars.length; i < 12; i++) chars.push(pick(all));
+  return chars.sort(() => Math.random() - 0.5).join('');
+}
+
 export default function SchoolRegisterPage() {
   const [state, dispatch, pending] = useActionState(submitSchoolRegistrationAction, initialState);
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPw, setShowPw] = useState(false);
+
+  function handleGenerate() {
+    const pw = makeStrongPassword();
+    setPassword(pw);
+    setConfirmPassword(pw);
+    setShowPw(true);
+  }
 
   return (
     <div className="min-h-screen bg-[var(--surface-muted)] px-4 py-8 sm:px-6">
@@ -27,25 +49,24 @@ export default function SchoolRegisterPage() {
             <h1 className="text-2xl font-extrabold text-slate-900">School Registration</h1>
           </div>
           <p className="mt-1 text-sm text-slate-600">
-            Registered schools receive a 30% discount on applicable program fees.
+            Register your school and set your password. Registered schools receive a 30% discount on applicable program fees.
           </p>
 
           {state.success && (
             <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 space-y-2">
-              <p>{state.success}</p>
+              <p className="font-semibold">{state.success}</p>
               {state.credentials && (
                 <div className="rounded-lg border border-emerald-300 bg-white p-3 text-xs space-y-1">
-                  <p className="font-bold text-slate-900">School Portal Login Credentials (save these!):</p>
                   <p>
-                    <span className="text-slate-500">Email / Gmail:</span>{' '}
-                    <span className="font-mono font-semibold text-slate-900">{state.credentials.email}</span>
+                    <span className="text-slate-500">School Name (for Login):</span>{' '}
+                    <span className="font-semibold text-slate-900">{state.credentials.schoolName}</span>
                   </p>
                   <p>
-                    <span className="text-slate-500">Generated Strong Password:</span>{' '}
-                    <span className="font-mono font-semibold text-slate-900">{state.credentials.password}</span>
+                    <span className="text-slate-500">Email:</span>{' '}
+                    <span className="font-mono text-slate-900">{state.credentials.email}</span>
                   </p>
                   <p className="text-amber-800 pt-1">
-                    Note: You can sign in at /login under the School tab once Admin approves your registration.
+                    Once Admin approves your school, sign in at <strong>/login → School</strong> using your <strong>School Name</strong> and the password you set.
                   </p>
                 </div>
               )}
@@ -106,6 +127,56 @@ export default function SchoolRegisterPage() {
                 </label>
                 <input id="student_count_estimate" name="student_count_estimate" type="number" min={1} required className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm" />
               </div>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm font-semibold text-slate-800">Set School Portal Password *</span>
+                <button
+                  type="button"
+                  onClick={handleGenerate}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-white px-3 py-1 text-xs font-semibold text-[var(--brand-green)] hover:bg-emerald-50"
+                >
+                  <KeyRound className="h-3.5 w-3.5" />
+                  <span>Generate Strong Password</span>
+                </button>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="password" className="block text-xs font-medium text-slate-700">
+                    Password (min 8 characters) *
+                  </label>
+                  <input
+                    id="password"
+                    name="password"
+                    type={showPw ? 'text' : 'password'}
+                    required
+                    minLength={8}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-mono"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="confirm_password" className="block text-xs font-medium text-slate-700">
+                    Confirm Password *
+                  </label>
+                  <input
+                    id="confirm_password"
+                    name="confirm_password"
+                    type={showPw ? 'text' : 'password'}
+                    required
+                    minLength={8}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-mono"
+                  />
+                </div>
+              </div>
+              <label className="inline-flex items-center gap-2 text-xs text-slate-600">
+                <input type="checkbox" checked={showPw} onChange={(e) => setShowPw(e.target.checked)} />
+                <span>Show password</span>
+              </label>
             </div>
 
             <button
