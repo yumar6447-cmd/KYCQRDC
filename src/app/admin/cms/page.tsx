@@ -136,10 +136,20 @@ async function CmsContent() {
                   className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
                 />
               </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  Upload JPG / Image / Video / Audio File
+                </label>
+                <input
+                  name="media_file"
+                  type="file"
+                  accept="image/jpeg,image/jpg,image/png,image/webp,video/*,audio/*"
+                  className="block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-50 file:px-3 file:py-1.5 file:font-semibold file:text-[var(--brand-green)]"
+                />
+              </div>
               <input
                 name="url"
-                required
-                placeholder="Media URL (Supabase Storage or HTTPS)"
+                placeholder="Or paste Media URL (optional if uploading file)"
                 className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
               />
               <div className="space-y-1 text-xs text-slate-700">

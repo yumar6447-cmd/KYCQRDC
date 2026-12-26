@@ -84,16 +84,29 @@ async function MemberContent() {
           </div>
         </section>
 
-        {/* My Dues, Fines & Balance */}
+        {/* My Dues, Project Contributions, Fines & Balance */}
         <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-bold text-slate-900">My Dues, Fines &amp; Balance</h2>
-              <p className="text-xs text-slate-500">Your personal contributions, dues, and fines.</p>
+              <h2 className="text-base font-bold text-slate-900">
+                My Contributions, Project Fees, Dues &amp; Fines
+              </h2>
+              <p className="text-xs text-slate-500">Your personal contributions, project fees, dues, and fines.</p>
             </div>
-            <div className="text-right">
-              <p className="text-xs text-slate-500">My Balance</p>
-              <p className="text-xl font-extrabold text-slate-900">₦{ownBalance.toLocaleString()}</p>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+              <p className="text-[11px] font-semibold uppercase text-slate-500">Total Contribution Amount</p>
+              <p className="mt-1 text-lg font-bold text-slate-900">₦{totalCharged.toLocaleString()}</p>
+            </div>
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3.5">
+              <p className="text-[11px] font-semibold uppercase text-slate-500">Total Contributed Amount</p>
+              <p className="mt-1 text-lg font-bold text-[var(--brand-green)]">₦{totalPaid.toLocaleString()}</p>
+            </div>
+            <div className="rounded-xl border border-red-200 bg-red-50/40 p-3.5">
+              <p className="text-[11px] font-semibold uppercase text-slate-500">Balance to Contribute</p>
+              <p className="mt-1 text-lg font-bold text-[var(--brand-red)]">₦{ownBalance.toLocaleString()}</p>
             </div>
           </div>
 

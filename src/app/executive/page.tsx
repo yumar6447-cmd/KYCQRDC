@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { AlertTriangle, ClipboardList, FileText } from 'lucide-react';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { PortalShell } from '@/components/PortalShell';
 import { saveExecutiveReportAction, updateTaskStatusAction } from './actions';
 
@@ -21,22 +22,20 @@ async function ExecutiveContent() {
     .maybeSingle();
 
   if (!profile) redirect('/login');
-  if (!['executive', 'super_admin'].includes(profile.role_type)) {
-    redirect('/member');
-  }
 
+  const db = createAdminClient() ?? supabase;
   const [{ data: tenures }, { data: tasks }, { data: reports }] = await Promise.all([
-    supabase
+    db
       .from('office_tenures')
       .select('*, roles_and_offices ( id, slug, name_en, duties_en )')
       .eq('profile_id', profile.id)
       .eq('is_active', true),
-    supabase
+    db
       .from('tasks')
       .select('*')
       .eq('assigned_to_profile_id', profile.id)
       .order('due_date', { ascending: true }),
-    supabase
+    db
       .from('executive_reports')
       .select('*, roles_and_offices ( name_en )')
       .eq('author_id', profile.id)

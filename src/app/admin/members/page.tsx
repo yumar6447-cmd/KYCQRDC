@@ -44,6 +44,7 @@ async function MembersAdminContent() {
     db
       .from('profiles')
       .select('id, user_id, full_name, membership_no, email, phone, status, role_type, nationality, occupation, admin_visible_password')
+      .neq('role_type', 'school')
       .order('created_at', { ascending: false })
       .limit(500),
     db
@@ -201,10 +202,10 @@ async function MembersAdminContent() {
           </div>
         </section>
 
-        {/* All Accounts (with visible password & ID edit) */}
+        {/* All Member & Executive Accounts (Schools separated to Admin -> Programs & Schools) */}
         <section className="rounded-2xl border border-slate-200 bg-white p-6">
           <h2 className="text-base font-bold text-slate-900">
-            All Accounts (Members, Executives &amp; Schools) — Details, Current Password &amp; IDs
+            All Member &amp; Executive Accounts — Details, Current Password &amp; IDs
           </h2>
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-left text-xs">

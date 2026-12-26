@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { writeAuditLog } from '@/lib/auth/audit';
 
 async function requireSuperAdmin() {
@@ -104,7 +105,18 @@ export async function assignTenureAction(formData: FormData) {
   if (!profileId || !officeId || !startDate || !endDate) return;
   if (termNumber < 1 || termNumber > 2) return;
 
-  await ctx.supabase.from('office_tenures').insert({
+  const db = createAdminClient() ?? ctx.supabase;
+
+  // Prevent appointing an office that already has an active executive
+  const { count: occupiedCount } = await db
+    .from('office_tenures')
+    .select('*', { count: 'exact', head: true })
+    .eq('office_id', officeId)
+    .eq('is_active', true);
+
+  if (occupiedCount && occupiedCount > 0) return;
+
+  await db.from('office_tenures').insert({
     profile_id: profileId,
     office_id: officeId,
     term_number: termNumber,
@@ -114,7 +126,7 @@ export async function assignTenureAction(formData: FormData) {
     is_active: true,
   });
 
-  await ctx.supabase
+  await db
     .from('profiles')
     .update({ role_type: 'executive' })
     .eq('id', profileId)
@@ -141,7 +153,19 @@ export async function changeExecutivePositionAction(formData: FormData) {
   const newOfficeId = String(formData.get('office_id') ?? '');
   if (!tenureId || !newOfficeId) return;
 
-  await ctx.supabase
+  const db = createAdminClient() ?? ctx.supabase;
+
+  // Prevent switching to an office already held by another active executive
+  const { count: occupiedCount } = await db
+    .from('office_tenures')
+    .select('*', { count: 'exact', head: true })
+    .eq('office_id', newOfficeId)
+    .eq('is_active', true)
+    .neq('id', tenureId);
+
+  if (occupiedCount && occupiedCount > 0) return;
+
+  await db
     .from('office_tenures')
     .update({ office_id: newOfficeId })
     .eq('id', tenureId);
@@ -202,23 +226,28 @@ export async function assignTaskAction(formData: FormData) {
   const ctx = await requireSuperAdmin();
   if (!ctx) return;
 
-  const profileId = String(formData.get('assigned_to_profile_id') ?? '');
+  const profileIds = formData.getAll('assigned_to_profile_ids').map((v) => String(v)).filter(Boolean);
+  const singleId = String(formData.get('assigned_to_profile_id') ?? '').trim();
+  const targets = profileIds.length > 0 ? profileIds : singleId ? [singleId] : [];
   const title = String(formData.get('title') ?? '').trim();
   const cadence = String(formData.get('cadence') ?? 'ad_hoc');
   const dueDate = String(formData.get('due_date') ?? '');
   const description = String(formData.get('description') ?? '').trim();
 
-  if (!profileId || !title) return;
+  if (targets.length === 0 || !title) return;
 
-  await ctx.supabase.from('tasks').insert({
-    assigned_to_profile_id: profileId,
-    assigned_by: ctx.profile.id,
-    title,
-    description: description || null,
-    cadence,
-    due_date: dueDate || null,
-    status: 'pending',
-  });
+  const db = createAdminClient() ?? ctx.supabase;
+  await db.from('tasks').insert(
+    targets.map((profileId) => ({
+      assigned_to_profile_id: profileId,
+      assigned_by: ctx.profile.id,
+      title,
+      description: description || null,
+      cadence,
+      due_date: dueDate || null,
+      status: 'pending',
+    }))
+  );
 
   revalidatePath('/admin/executives');
   revalidatePath('/executive');

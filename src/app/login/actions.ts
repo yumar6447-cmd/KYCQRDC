@@ -126,11 +126,7 @@ export async function signInAction(
   }
 
   if (selectedRole === 'executive') {
-    if (!['executive', 'super_admin'].includes(profile.role_type)) {
-      await supabase.auth.signOut();
-      return { error: 'You must be appointed or selected as an Executive before signing in here.' };
-    }
-    if (profile.role_type === 'executive') {
+    if (profile.role_type !== 'super_admin') {
       const tenureClient = admin ?? supabase;
       const { count } = await tenureClient
         .from('office_tenures')
@@ -140,7 +136,11 @@ export async function signInAction(
 
       if (!count || count === 0) {
         await supabase.auth.signOut();
-        return { error: 'You do not have an active Executive appointment.' };
+        return { error: 'You must be appointed or selected as an Executive before signing in here.' };
+      }
+
+      if (profile.role_type !== 'executive' && admin) {
+        await admin.from('profiles').update({ role_type: 'executive' }).eq('id', profile.id);
       }
     }
   }

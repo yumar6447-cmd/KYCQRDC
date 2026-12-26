@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { writeAuditLog } from '@/lib/auth/audit';
 
 async function getActorContext() {
@@ -57,17 +58,19 @@ export async function chargeProjectContributionAction(formData: FormData) {
   const scope = String(formData.get('project_scope') ?? 'selected');
   const selectedIds = formData.getAll('program_ids').map((v) => String(v)).filter(Boolean);
   const amount = Number(formData.get('amount') ?? 0);
-  const targetMemberId = String(formData.get('member_profile_id') ?? 'all');
+  const memberScope = String(formData.get('member_scope') ?? 'all');
+  const selectedMemberIds = formData.getAll('member_ids').map((v) => String(v)).filter(Boolean);
   const dueDate = String(formData.get('due_date') ?? '');
   if (amount <= 0) return;
 
+  const db = createAdminClient() ?? ctx.supabase;
   const labelPrefix = chargeType === 'program_fee' ? 'Program Contribution' : 'Project Contribution';
-  let description = `${labelPrefix}: All ${chargeType === 'program_fee' ? 'Programs' : 'Projects'}`;
+  let description = `${labelPrefix}: All Projects & Programs`;
   let primaryProgramId: string | null = null;
 
   if (scope !== 'all_projects') {
     if (selectedIds.length === 0) return;
-    const { data: progs } = await ctx.supabase
+    const { data: progs } = await db
       .from('programs')
       .select('id, title_en')
       .in('id', selectedIds);
@@ -76,38 +79,31 @@ export async function chargeProjectContributionAction(formData: FormData) {
     primaryProgramId = selectedIds.length === 1 ? selectedIds[0] : null;
   }
 
-  if (targetMemberId === 'all') {
-    const { data: members } = await ctx.supabase
+  let targetIds: string[] = [];
+  if (memberScope === 'all') {
+    const { data: members } = await db
       .from('profiles')
       .select('id')
       .eq('status', 'active')
       .in('role_type', ['member', 'executive', 'super_admin']);
-
-    if (members && members.length > 0) {
-      await ctx.supabase.from('invoices_and_charges').insert(
-        members.map((m) => ({
-          payer_type: 'member',
-          member_profile_id: m.id,
-          program_id: primaryProgramId,
-          charge_type: chargeType,
-          description,
-          amount,
-          due_date: dueDate || null,
-          created_by: ctx.profile.id,
-        }))
-      );
-    }
+    targetIds = (members ?? []).map((m) => m.id);
   } else {
-    await ctx.supabase.from('invoices_and_charges').insert({
-      payer_type: 'member',
-      member_profile_id: targetMemberId,
-      program_id: primaryProgramId,
-      charge_type: chargeType,
-      description,
-      amount,
-      due_date: dueDate || null,
-      created_by: ctx.profile.id,
-    });
+    targetIds = selectedMemberIds;
+  }
+
+  if (targetIds.length > 0) {
+    await db.from('invoices_and_charges').insert(
+      targetIds.map((memberId) => ({
+        payer_type: 'member',
+        member_profile_id: memberId,
+        program_id: primaryProgramId,
+        charge_type: chargeType,
+        description,
+        amount,
+        due_date: dueDate || null,
+        created_by: ctx.profile.id,
+      }))
+    );
   }
 
   await writeAuditLog({
@@ -116,7 +112,7 @@ export async function chargeProjectContributionAction(formData: FormData) {
     action: `charge_${chargeType}`,
     targetTable: 'invoices_and_charges',
     targetId: primaryProgramId ?? 'all',
-    newData: { amount, targetMemberId, scope, selectedIds },
+    newData: { amount, targetCount: targetIds.length, scope, selectedIds },
   });
 
   revalidatePath('/admin/accounts');
@@ -131,40 +127,36 @@ export async function chargePenaltyOrOtherFeeAction(formData: FormData) {
   const chargeType = String(formData.get('charge_type') ?? 'other_fee') === 'fine' ? 'fine' : 'other_fee';
   const title = String(formData.get('title') ?? '').trim();
   const amount = Number(formData.get('amount') ?? 0);
-  const targetMemberId = String(formData.get('member_profile_id') ?? 'all');
+  const memberScope = String(formData.get('member_scope') ?? 'all');
+  const selectedMemberIds = formData.getAll('member_ids').map((v) => String(v)).filter(Boolean);
   const dueDate = String(formData.get('due_date') ?? '');
   if (!title || amount <= 0) return;
 
-  if (targetMemberId === 'all') {
-    const { data: members } = await ctx.supabase
+  const db = createAdminClient() ?? ctx.supabase;
+  let targetIds: string[] = [];
+  if (memberScope === 'all') {
+    const { data: members } = await db
       .from('profiles')
       .select('id')
       .eq('status', 'active')
       .in('role_type', ['member', 'executive', 'super_admin']);
-
-    if (members && members.length > 0) {
-      await ctx.supabase.from('invoices_and_charges').insert(
-        members.map((m) => ({
-          payer_type: 'member',
-          member_profile_id: m.id,
-          charge_type: chargeType,
-          description: title,
-          amount,
-          due_date: dueDate || null,
-          created_by: ctx.profile.id,
-        }))
-      );
-    }
+    targetIds = (members ?? []).map((m) => m.id);
   } else {
-    await ctx.supabase.from('invoices_and_charges').insert({
-      payer_type: 'member',
-      member_profile_id: targetMemberId,
-      charge_type: chargeType,
-      description: title,
-      amount,
-      due_date: dueDate || null,
-      created_by: ctx.profile.id,
-    });
+    targetIds = selectedMemberIds;
+  }
+
+  if (targetIds.length > 0) {
+    await db.from('invoices_and_charges').insert(
+      targetIds.map((memberId) => ({
+        payer_type: 'member',
+        member_profile_id: memberId,
+        charge_type: chargeType,
+        description: title,
+        amount,
+        due_date: dueDate || null,
+        created_by: ctx.profile.id,
+      }))
+    );
   }
 
   await writeAuditLog({
@@ -172,7 +164,33 @@ export async function chargePenaltyOrOtherFeeAction(formData: FormData) {
     actorProfileId: ctx.profile.id,
     action: `charge_${chargeType}`,
     targetTable: 'invoices_and_charges',
-    newData: { title, amount, targetMemberId },
+    newData: { title, amount, targetCount: targetIds.length },
+  });
+
+  revalidatePath('/admin/accounts');
+  revalidatePath('/member/accounts');
+  revalidatePath('/member');
+}
+
+export async function removeFeeChargeAction(formData: FormData) {
+  const ctx = await getActorContext();
+  if (!ctx || ctx.profile.role_type !== 'super_admin') return;
+
+  const chargeId = String(formData.get('charge_id') ?? '');
+  if (!chargeId) return;
+
+  const db = createAdminClient() ?? ctx.supabase;
+  await db
+    .from('invoices_and_charges')
+    .update({ status: 'reversed', reversal_reason: 'Removed by Super Admin' })
+    .eq('id', chargeId);
+
+  await writeAuditLog({
+    actorUserId: ctx.user.id,
+    actorProfileId: ctx.profile.id,
+    action: 'remove_fee_charge',
+    targetTable: 'invoices_and_charges',
+    targetId: chargeId,
   });
 
   revalidatePath('/admin/accounts');
@@ -204,14 +222,17 @@ export async function recordPaymentAction(formData: FormData) {
   const amount = Number(formData.get('amount') ?? 0);
   const method = String(formData.get('method') ?? 'cash');
   const reference = String(formData.get('reference') ?? '').trim();
+  const invoiceIds = formData.getAll('invoice_ids').map((v) => String(v)).filter(Boolean);
 
   if (!memberId || amount <= 0 || !reference) return;
 
+  const db = createAdminClient() ?? ctx.supabase;
   const receiptNo = `RCP-${Date.now().toString(36).toUpperCase()}`;
 
-  const { data: inserted } = await ctx.supabase
+  const { data: inserted } = await db
     .from('payments')
     .insert({
+      invoice_id: invoiceIds.length === 1 ? invoiceIds[0] : null,
       payer_type: 'member',
       member_profile_id: memberId,
       amount,
@@ -224,6 +245,14 @@ export async function recordPaymentAction(formData: FormData) {
     .select('id')
     .single();
 
+  // Clean / mark selected fee items as paid
+  if (invoiceIds.length > 0) {
+    await db
+      .from('invoices_and_charges')
+      .update({ status: 'paid' })
+      .in('id', invoiceIds);
+  }
+
   if (inserted) {
     await writeAuditLog({
       actorUserId: ctx.user.id,
@@ -231,7 +260,7 @@ export async function recordPaymentAction(formData: FormData) {
       action: 'record_payment',
       targetTable: 'payments',
       targetId: inserted.id,
-      newData: { amount, method, reference, receiptNo },
+      newData: { amount, method, reference, receiptNo, invoiceIds },
     });
   }
 

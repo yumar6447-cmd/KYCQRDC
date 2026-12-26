@@ -53,6 +53,11 @@ async function AdminExecutivesContent() {
       .order('created_at', { ascending: false }),
   ]);
 
+  const occupiedOfficeIds = new Set(
+    (activeTenures ?? []).map((t) => (t.roles_and_offices as { id?: string } | null)?.id).filter(Boolean)
+  );
+  const availableOffices = (offices ?? []).filter((o) => !occupiedOfficeIds.has(o.id));
+
   return (
     <PortalShell title="Executives, Tasks & Reports" roleBadge="Super Admin" userName={profile.full_name}>
       <div className="mb-4">
@@ -80,7 +85,12 @@ async function AdminExecutivesContent() {
                 {(activeTenures ?? []).map((t) => {
                   const emp = t.profiles as { id: string; full_name: string; email: string; phone: string | null } | null;
                   const off = t.roles_and_offices as { id: string; name_en: string } | null;
-                  return (
+                  const occupiedOfficeIds = new Set(
+    (activeTenures ?? []).map((t) => (t.roles_and_offices as { id?: string } | null)?.id).filter(Boolean)
+  );
+  const availableOffices = (offices ?? []).filter((o) => !occupiedOfficeIds.has(o.id));
+
+  return (
                     <tr key={t.id}>
                       <td className="py-2.5 pr-3 font-semibold text-slate-900">{emp?.full_name}</td>
                       <td className="py-2.5 pr-3 text-slate-600">
@@ -97,7 +107,8 @@ async function AdminExecutivesContent() {
                         <form action={changeExecutivePositionAction} className="flex items-center gap-1">
                           <input type="hidden" name="tenure_id" value={t.id} />
                           <select name="office_id" defaultValue={off?.id ?? ''} className="rounded border border-slate-300 px-2 py-1">
-                            {(offices ?? []).map((o) => (
+                            <option value={off?.id ?? ''}>{off?.name_en ?? 'Current'}</option>
+                            {availableOffices.map((o) => (
                               <option key={o.id} value={o.id}>{o.name_en}</option>
                             ))}
                           </select>
@@ -140,8 +151,8 @@ async function AdminExecutivesContent() {
               ))}
             </select>
             <select name="office_id" required className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
-              <option value="">Select Office...</option>
-              {(offices ?? []).map((o) => (
+              <option value="">Select Available Office...</option>
+              {availableOffices.map((o) => (
                 <option key={o.id} value={o.id}>{o.name_en}</option>
               ))}
             </select>
@@ -230,7 +241,12 @@ async function AdminExecutivesContent() {
               <h3 className="font-bold text-slate-900">Sub-Committee List &amp; Members (Edit / Remove)</h3>
               {(subCommittees ?? []).map((sc) => {
                 const scMembers = (sc.sub_committee_members ?? []) as { id: string; profiles: { full_name?: string } | null }[];
-                return (
+                const occupiedOfficeIds = new Set(
+    (activeTenures ?? []).map((t) => (t.roles_and_offices as { id?: string } | null)?.id).filter(Boolean)
+  );
+  const availableOffices = (offices ?? []).filter((o) => !occupiedOfficeIds.has(o.id));
+
+  return (
                   <div key={sc.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
                     <form action={updateSubCommitteeAction} className="space-y-1.5">
                       <input type="hidden" name="sub_committee_id" value={sc.id} />
@@ -274,16 +290,18 @@ async function AdminExecutivesContent() {
           </div>
         </section>
 
-        {/* Assign Task */}
+        {/* Assign Task (Multi-Member) */}
         <section className="rounded-2xl border border-slate-200 bg-white p-6">
-          <h2 className="text-base font-bold text-slate-900">Assign Task</h2>
+          <h2 className="text-base font-bold text-slate-900">Assign Task (Select One or Multiple Members)</h2>
           <form action={assignTaskAction} className="mt-3 space-y-2.5">
-            <select name="assigned_to_profile_id" required className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
-              <option value="">Assign To...</option>
+            <div className="max-h-28 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-2.5 space-y-1 text-xs">
               {(members ?? []).map((m) => (
-                <option key={m.id} value={m.id}>{m.full_name}</option>
+                <label key={m.id} className="flex items-center gap-2">
+                  <input type="checkbox" name="assigned_to_profile_ids" value={m.id} />
+                  <span>{m.full_name}</span>
+                </label>
               ))}
-            </select>
+            </div>
             <input name="title" required placeholder="Task Title" className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
             <div className="grid grid-cols-2 gap-2">
               <select name="cadence" className="rounded-xl border border-slate-300 px-3 py-2 text-sm">
@@ -307,7 +325,12 @@ async function AdminExecutivesContent() {
             {(reports ?? []).map((r) => {
               const author = r.profiles as { full_name?: string } | null;
               const office = r.roles_and_offices as { name_en?: string } | null;
-              return (
+              const occupiedOfficeIds = new Set(
+    (activeTenures ?? []).map((t) => (t.roles_and_offices as { id?: string } | null)?.id).filter(Boolean)
+  );
+  const availableOffices = (offices ?? []).filter((o) => !occupiedOfficeIds.has(o.id));
+
+  return (
                 <div key={r.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs space-y-2">
                   <p className="font-bold text-slate-900">
                     {r.title} ({r.period}) — {office?.name_en}

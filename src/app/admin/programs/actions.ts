@@ -146,7 +146,8 @@ export async function createProgramAction(formData: FormData) {
 
   if (!titleEn) return;
 
-  await ctx.supabase.from('programs').insert({
+  const db = createAdminClient() ?? ctx.supabase;
+  await db.from('programs').insert({
     title_en: titleEn,
     program_type: programType,
     description: description || null,
@@ -166,8 +167,10 @@ export async function createProgramAction(formData: FormData) {
   });
 
   revalidatePath('/admin/programs');
+  revalidatePath('/admin/accounts');
   revalidatePath('/programs');
   revalidatePath('/school-register');
+  revalidatePath('/school');
 }
 
 export async function updateProgramAction(formData: FormData) {

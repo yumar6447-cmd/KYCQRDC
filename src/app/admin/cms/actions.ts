@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
+import { uploadToBucket } from '@/lib/supabase/storage';
 import { writeAuditLog } from '@/lib/auth/audit';
 
 export async function createNewsPostAction(formData: FormData) {
@@ -105,12 +106,29 @@ export async function addMediaItemAction(formData: FormData) {
   const albumId = String(formData.get('album_id') ?? '');
   const mediaType = String(formData.get('media_type') ?? 'image');
   const title = String(formData.get('title') ?? '').trim();
-  const url = String(formData.get('url') ?? '').trim();
+  let url = String(formData.get('url') ?? '').trim();
+  const mediaFile = formData.get('media_file') as File | null;
   const hasChildren = formData.get('has_children') === 'on';
   const consentVerified = formData.get('guardian_consent_verified') === 'on';
   const wantPublish = formData.get('is_published') === 'on';
 
-  if (!albumId || !url) return;
+  if (!albumId) return;
+
+  if (mediaFile && mediaFile.size > 0) {
+    const ext = mediaFile.name.split('.').pop() ?? 'jpg';
+    const path = `albums/${albumId}/${Date.now()}.${ext}`;
+    const { publicUrl } = await uploadToBucket({
+      bucket: 'media',
+      path,
+      file: mediaFile,
+      fallbackClient: supabase,
+    });
+    if (publicUrl) {
+      url = publicUrl;
+    }
+  }
+
+  if (!url) return;
 
   // Enforce child consent before publishing
   const isPublished = wantPublish && (!hasChildren || consentVerified);
