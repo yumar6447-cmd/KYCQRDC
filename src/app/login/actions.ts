@@ -3,6 +3,7 @@
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { checkLoginRateLimit, recordLoginAttempt } from '@/lib/auth/rate-limit';
 import { writeAuditLog } from '@/lib/auth/audit';
 
@@ -75,15 +76,22 @@ export async function signInAction(
     return { error: 'Invalid email or password.' };
   }
 
-  const { data: profile } = await supabase
+  const admin = createAdminClient();
+  const profileClient = admin ?? supabase;
+  const { data: profile, error: profileErr } = await profileClient
     .from('profiles')
     .select('id, role_type, status')
     .eq('user_id', data.user.id)
     .maybeSingle();
 
+  if (profileErr) {
+    await supabase.auth.signOut();
+    return { error: `Could not verify profile: ${profileErr.message}` };
+  }
+
   if (!profile) {
     await supabase.auth.signOut();
-    return { error: 'No committee profile found for this account.' };
+    return { error: `No committee profile found for ${email}.` };
   }
 
   if (profile.status !== 'active') {
