@@ -1,8 +1,10 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import * as XLSX from 'xlsx';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { generateStrongPassword } from '@/lib/auth/password';
 import { writeAuditLog } from '@/lib/auth/audit';
 import {
   sendEmail,
@@ -250,6 +252,168 @@ export async function adminChangePasswordAction(formData: FormData) {
     action: 'admin_change_user_password',
     targetTable: 'profiles',
     targetId: userId,
+  });
+
+  revalidatePath('/admin/members');
+}
+
+async function upsertDirectMemberRecord(
+  admin: NonNullable<ReturnType<typeof createAdminClient>>,
+  input: {
+    membershipNo?: string;
+    submittedTime?: string;
+    fullName: string;
+    email: string;
+    phone?: string;
+    dob?: string;
+    address?: string;
+    nationality?: string;
+    occupation?: string;
+    password?: string;
+    activitiesNote?: string;
+  }
+) {
+  const email = input.email.trim().toLowerCase();
+  if (!email || !input.fullName.trim()) return;
+
+  const password = input.password && input.password.length >= 6 ? input.password : generateStrongPassword();
+  let membershipNo = input.membershipNo?.trim();
+  if (!membershipNo) {
+    const { data: memNoData } = await admin.rpc('generate_membership_no');
+    membershipNo = String(memNoData ?? `KYCQRDC-${new Date().getFullYear()}-${Date.now().toString().slice(-4)}`);
+  }
+
+  const { data: createdUser } = await admin.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+    user_metadata: { full_name: input.fullName.trim() },
+  });
+
+  let userId = createdUser?.user?.id ?? null;
+  if (!userId) {
+    const { data: list } = await admin.auth.admin.listUsers();
+    userId = list?.users?.find((u) => u.email?.toLowerCase() === email)?.id ?? null;
+    if (userId && input.password && input.password.length >= 6) {
+      await admin.auth.admin.updateUserById(userId, { password: input.password, email_confirm: true });
+    }
+  }
+
+  if (!userId) return;
+
+  const parsedDate = input.submittedTime ? new Date(input.submittedTime) : new Date();
+  const joinedAt = Number.isNaN(parsedDate.getTime()) ? new Date().toISOString() : parsedDate.toISOString();
+
+  await admin.from('profiles').upsert(
+    {
+      user_id: userId,
+      membership_no: membershipNo,
+      role_type: 'member',
+      full_name: input.fullName.trim(),
+      email,
+      phone: input.phone?.trim() || null,
+      dob: input.dob?.trim() || null,
+      address: input.address?.trim() || null,
+      nationality: input.nationality?.trim() || null,
+      occupation: input.occupation?.trim() || null,
+      activities_note: input.activitiesNote?.trim() || null,
+      status: 'active',
+      joined_at: joinedAt,
+    },
+    { onConflict: 'user_id' }
+  );
+}
+
+export async function createDirectMemberAction(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  const admin = createAdminClient();
+  if (!ctx || !admin) return;
+
+  await upsertDirectMemberRecord(admin, {
+    membershipNo: String(formData.get('membership_no') ?? ''),
+    submittedTime: String(formData.get('submitted_time') ?? ''),
+    fullName: String(formData.get('full_name') ?? ''),
+    email: String(formData.get('email') ?? ''),
+    phone: String(formData.get('phone') ?? ''),
+    dob: String(formData.get('dob') ?? ''),
+    address: String(formData.get('address') ?? ''),
+    nationality: String(formData.get('nationality') ?? ''),
+    occupation: String(formData.get('occupation') ?? ''),
+    password: String(formData.get('password') ?? ''),
+    activitiesNote: String(formData.get('activities_note') ?? ''),
+  });
+
+  await writeAuditLog({
+    actorUserId: ctx.user.id,
+    actorProfileId: ctx.profile.id,
+    action: 'create_direct_member',
+    targetTable: 'profiles',
+    newData: { email: String(formData.get('email') ?? '') },
+  });
+
+  revalidatePath('/admin/members');
+}
+
+function pickField(row: Record<string, unknown>, keys: string[]): string {
+  const normalized = new Map<string, unknown>();
+  for (const [k, v] of Object.entries(row)) {
+    normalized.set(k.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_'), v);
+  }
+  for (const key of keys) {
+    const val = normalized.get(key);
+    if (val !== undefined && val !== null && String(val).trim() !== '') {
+      return String(val).trim();
+    }
+  }
+  return '';
+}
+
+export async function importMembersCsvAction(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  const admin = createAdminClient();
+  if (!ctx || !admin) return;
+
+  const file = formData.get('csv_file') as File | null;
+  if (!file || file.size === 0) return;
+
+  const buffer = await file.arrayBuffer();
+  const workbook = XLSX.read(buffer, { type: 'array' });
+  const sheet = workbook.Sheets[workbook.SheetNames[0]];
+  const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet);
+
+  let imported = 0;
+  for (const row of rows) {
+    const fullName = pickField(row, ['full_name', 'fullname', 'name']);
+    const email = pickField(row, ['e_mail', 'email', 'gmail']);
+    if (!fullName || !email) continue;
+
+    await upsertDirectMemberRecord(admin, {
+      membershipNo: pickField(row, ['id_no', 'id_no_', 'membership_no', 'id']),
+      submittedTime: pickField(row, ['submitted_time', 'submitted_at', 'joined_at']),
+      fullName,
+      email,
+      phone: pickField(row, ['mobile_number', 'phone', 'phone_number', 'mobile']),
+      dob: pickField(row, ['date_of_birth', 'dob']),
+      address: pickField(row, ['address', 'residential_address']),
+      nationality: pickField(row, ['nationality']),
+      occupation: pickField(row, ['occupation']),
+      password: pickField(row, ['password']),
+      activitiesNote: pickField(row, [
+        'write_short_note_about_our_activities',
+        'short_note_about_our_activities',
+        'activities_note',
+        'note',
+      ]),
+    });
+    imported++;
+  }
+
+  await writeAuditLog({
+    actorUserId: ctx.user.id,
+    actorProfileId: ctx.profile.id,
+    action: 'import_members_csv',
+    targetTable: 'profiles',
+    newData: { imported },
   });
 
   revalidatePath('/admin/members');

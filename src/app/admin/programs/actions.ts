@@ -1,8 +1,10 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import * as XLSX from 'xlsx';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { generateStrongPassword } from '@/lib/auth/password';
 import { writeAuditLog } from '@/lib/auth/audit';
 import { sendEmail } from '@/lib/email/resend';
 
@@ -253,4 +255,158 @@ export async function saveJudgeScoreAction(formData: FormData) {
 
   revalidatePath('/admin/programs');
   revalidatePath('/school');
+}
+
+async function upsertDirectSchoolRecord(
+  admin: NonNullable<ReturnType<typeof createAdminClient>>,
+  reviewerProfileId: string,
+  input: {
+    name: string;
+    address: string;
+    headName: string;
+    phone: string;
+    schoolNumber?: string;
+    email: string;
+    password?: string;
+  }
+) {
+  const email = input.email.trim().toLowerCase();
+  if (!email || !input.name.trim()) return;
+
+  const password = input.password && input.password.length >= 6 ? input.password : generateStrongPassword();
+
+  const { data: createdUser } = await admin.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+    user_metadata: { full_name: input.name.trim() },
+  });
+
+  let userId = createdUser?.user?.id ?? null;
+  if (!userId) {
+    const { data: list } = await admin.auth.admin.listUsers();
+    userId = list?.users?.find((u) => u.email?.toLowerCase() === email)?.id ?? null;
+    if (userId && input.password && input.password.length >= 6) {
+      await admin.auth.admin.updateUserById(userId, { password: input.password, email_confirm: true });
+    }
+  }
+
+  if (!userId) return;
+
+  const { data: prof } = await admin
+    .from('profiles')
+    .upsert(
+      {
+        user_id: userId,
+        role_type: 'school',
+        full_name: input.name.trim(),
+        email,
+        phone: input.phone.trim() || null,
+        address: input.address.trim() || null,
+        status: 'active',
+      },
+      { onConflict: 'user_id' }
+    )
+    .select('id')
+    .single();
+
+  await admin.from('schools').upsert(
+    {
+      user_id: userId,
+      profile_id: prof?.id ?? null,
+      name: input.name.trim(),
+      address: input.address.trim() || '—',
+      head_name: input.headName.trim() || '—',
+      contact_person: input.headName.trim() || '—',
+      phone: input.phone.trim() || '—',
+      school_number: input.schoolNumber?.trim() || null,
+      email,
+      status: 'approved',
+      reviewed_by: reviewerProfileId,
+      reviewed_at: new Date().toISOString(),
+    },
+    { onConflict: 'user_id' }
+  );
+}
+
+export async function createDirectSchoolAction(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  const admin = createAdminClient();
+  if (!ctx || !admin) return;
+
+  await upsertDirectSchoolRecord(admin, ctx.profile.id, {
+    name: String(formData.get('name') ?? ''),
+    address: String(formData.get('address') ?? ''),
+    headName: String(formData.get('head_name') ?? ''),
+    phone: String(formData.get('phone') ?? ''),
+    schoolNumber: String(formData.get('school_number') ?? ''),
+    email: String(formData.get('email') ?? ''),
+    password: String(formData.get('password') ?? ''),
+  });
+
+  await writeAuditLog({
+    actorUserId: ctx.user.id,
+    actorProfileId: ctx.profile.id,
+    action: 'create_direct_school',
+    targetTable: 'schools',
+    newData: { email: String(formData.get('email') ?? '') },
+  });
+
+  revalidatePath('/admin/programs');
+}
+
+function pickSchoolField(row: Record<string, unknown>, keys: string[]): string {
+  const normalized = new Map<string, unknown>();
+  for (const [k, v] of Object.entries(row)) {
+    normalized.set(k.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_'), v);
+  }
+  for (const key of keys) {
+    const val = normalized.get(key);
+    if (val !== undefined && val !== null && String(val).trim() !== '') {
+      return String(val).trim();
+    }
+  }
+  return '';
+}
+
+export async function importSchoolsCsvAction(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  const admin = createAdminClient();
+  if (!ctx || !admin) return;
+
+  const file = formData.get('csv_file') as File | null;
+  if (!file || file.size === 0) return;
+
+  const buffer = await file.arrayBuffer();
+  const workbook = XLSX.read(buffer, { type: 'array' });
+  const sheet = workbook.Sheets[workbook.SheetNames[0]];
+  const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet);
+
+  let imported = 0;
+  for (const row of rows) {
+    const name = pickSchoolField(row, ['school_name', 'name']);
+    const email = pickSchoolField(row, ['gmail', 'email', 'e_mail']);
+    if (!name || !email) continue;
+
+    await upsertDirectSchoolRecord(admin, ctx.profile.id, {
+      name,
+      address: pickSchoolField(row, ['school_address', 'address']),
+      headName: pickSchoolField(row, ['head_of_school', 'head_name', 'head']),
+      phone: pickSchoolField(row, ['phone_number', 'phone', 'mobile_number']),
+      schoolNumber: pickSchoolField(row, ['school_number', 'school_no']),
+      email,
+      password: pickSchoolField(row, ['password']),
+    });
+    imported++;
+  }
+
+  await writeAuditLog({
+    actorUserId: ctx.user.id,
+    actorProfileId: ctx.profile.id,
+    action: 'import_schools_csv',
+    targetTable: 'schools',
+    newData: { imported },
+  });
+
+  revalidatePath('/admin/programs');
 }

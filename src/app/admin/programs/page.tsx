@@ -5,6 +5,8 @@ import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { PortalShell } from '@/components/PortalShell';
 import {
   decideSchoolAction,
+  createDirectSchoolAction,
+  importSchoolsCsvAction,
   createProgramAction,
   removeProgramAction,
   toggleSchoolDiscountAction,
@@ -61,6 +63,43 @@ async function AdminProgramsContent() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
+        {/* Add School Directly & CSV Import */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-5">
+          <div>
+            <h2 className="text-base font-bold text-slate-900">Add New School Directly</h2>
+            <form action={createDirectSchoolAction} className="mt-3 space-y-2.5">
+              <input name="name" required placeholder="1. School Name *" className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+              <input name="address" required placeholder="2. School Address *" className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+              <div className="grid grid-cols-2 gap-2">
+                <input name="head_name" required placeholder="3. Head of School *" className="rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+                <input name="phone" required placeholder="4. Phone Number *" className="rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <input name="school_number" placeholder="5. School Number" className="rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+                <input name="email" type="email" required placeholder="6. Gmail *" className="rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+                <input name="password" type="text" placeholder="7. Password (auto if blank)" className="rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+              </div>
+              <button type="submit" className="rounded-xl bg-[var(--brand-green)] px-4 py-2 text-xs font-semibold text-white">
+                Add Approved School
+              </button>
+            </form>
+          </div>
+
+          <div className="border-t border-slate-100 pt-4 space-y-2">
+            <h3 className="text-sm font-bold text-slate-900">Import Schools via CSV / Excel</h3>
+            <p className="text-xs text-slate-600">
+              Columns: <code>School Name</code>, <code>School Address</code>, <code>Head of School</code>,{' '}
+              <code>Phone Number</code>, <code>School Number</code>, <code>Gmail</code>, <code>Password</code>.
+            </p>
+            <form action={importSchoolsCsvAction} className="space-y-2">
+              <input name="csv_file" type="file" accept=".csv,.xlsx,.xls" required className="block w-full text-xs" />
+              <button type="submit" className="rounded-xl bg-[var(--brand-navy)] px-4 py-2 text-xs font-semibold text-white">
+                Upload &amp; Import Schools
+              </button>
+            </form>
+          </div>
+        </section>
+
         {/* Pending Schools */}
         <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-5">
           <div>
