@@ -93,6 +93,12 @@ async function ExecutiveContent() {
 
         <div className="flex flex-wrap gap-3">
           <Link
+            href="/executive/profile"
+            className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-white px-4 py-2 text-xs font-semibold text-[var(--brand-green)] hover:bg-emerald-50"
+          >
+            <span>My Profile →</span>
+          </Link>
+          <Link
             href="/executive/sub-committees"
             className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-white px-4 py-2 text-xs font-semibold text-[var(--brand-green)] hover:bg-emerald-50"
           >

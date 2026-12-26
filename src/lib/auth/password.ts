@@ -25,3 +25,13 @@ export function generateStrongPassword(length = 12): string {
 
   return chars.join('');
 }
+
+export function validateStrongPassword(password: string): string | null {
+  if (password.length < 8) {
+    return 'Password must be at least 8 characters long.';
+  }
+  if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/[0-9]/.test(password) || !/[^A-Za-z0-9]/.test(password)) {
+    return 'Password must include uppercase, lowercase, a number, and a special symbol.';
+  }
+  return null;
+}

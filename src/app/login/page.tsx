@@ -79,16 +79,16 @@ export default function LoginPage() {
 
               <div>
                 <label htmlFor="email" className="block text-sm font-medium text-slate-700">
-                  {role === 'school' ? 'School Name' : 'Email Address'}
+                  Email Address
                 </label>
                 <input
                   id="email"
                   name="email"
-                  type={role === 'school' ? 'text' : 'email'}
+                  type="email"
                   required
-                  autoComplete={role === 'school' ? 'organization' : 'email'}
+                  autoComplete="email"
                   className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[var(--brand-green)] focus:outline-none"
-                  placeholder={role === 'school' ? 'Enter your School Name' : 'you@example.com'}
+                  placeholder="you@example.com"
                 />
               </div>
 

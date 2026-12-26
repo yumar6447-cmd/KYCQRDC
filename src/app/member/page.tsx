@@ -29,12 +29,12 @@ async function MemberContent() {
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <Link
-          href="/member/id-card"
+          href="/member/profile"
           className="rounded-2xl border border-emerald-200 bg-white p-6 hover:border-[var(--brand-green)] transition-colors"
         >
-          <h2 className="text-base font-bold text-[var(--brand-green)]">Digital ID Card →</h2>
+          <h2 className="text-base font-bold text-[var(--brand-green)]">Profile →</h2>
           <p className="mt-1 text-sm text-slate-600">
-            View your official KYCQRDC member photo, membership number, and status.
+            View and edit your picture, email, password, gender, blood group, date of birth, and phone.
           </p>
         </Link>
         <Link

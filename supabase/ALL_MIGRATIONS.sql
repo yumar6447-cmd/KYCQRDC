@@ -1313,3 +1313,7 @@ CREATE POLICY "Members view ballot tallies" ON public.secret_ballots FOR SELECT
 CREATE POLICY "Members view and propose bye-law amendments" ON public.bye_law_amendments FOR SELECT USING (auth.uid() IS NOT NULL);
 CREATE POLICY "Members propose bye-law amendments" ON public.bye_law_amendments FOR INSERT WITH CHECK (proposed_by = public.current_profile_id());
 CREATE POLICY "Admin manages bye-law amendments" ON public.bye_law_amendments FOR ALL USING (public.is_super_admin()) WITH CHECK (public.is_super_admin());
+-- Phase 9: Add blood_group to profiles for Member & Executive Profile editing
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS blood_group TEXT
+  CHECK (blood_group IN ('A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'));
