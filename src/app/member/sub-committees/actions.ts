@@ -75,3 +75,75 @@ export async function addSubCommitteeMemberAction(formData: FormData) {
   revalidatePath('/member/sub-committees');
   revalidatePath('/admin/executives');
 }
+
+export async function updateSubCommitteeInfoAction(formData: FormData) {
+  if (!isSupabaseConfigured()) return;
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('id, role_type')
+    .eq('user_id', user.id)
+    .maybeSingle();
+  if (!profile) return;
+
+  const subCommitteeId = String(formData.get('sub_committee_id') ?? '');
+  const name = String(formData.get('name') ?? '').trim();
+  const description = String(formData.get('description') ?? '').trim();
+  if (!subCommitteeId || !name) return;
+
+  const { data: sc } = await supabase
+    .from('sub_committees')
+    .select('leader_id')
+    .eq('id', subCommitteeId)
+    .maybeSingle();
+
+  if (sc?.leader_id !== profile.id && profile.role_type !== 'super_admin') return;
+
+  const db = createAdminClient() ?? supabase;
+  await db
+    .from('sub_committees')
+    .update({ name, description: description || null })
+    .eq('id', subCommitteeId);
+
+  revalidatePath('/member/sub-committees');
+  revalidatePath('/admin/executives');
+}
+
+export async function removeSubCommitteeMemberAction(formData: FormData) {
+  if (!isSupabaseConfigured()) return;
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('id, role_type')
+    .eq('user_id', user.id)
+    .maybeSingle();
+  if (!profile) return;
+
+  const subCommitteeId = String(formData.get('sub_committee_id') ?? '');
+  const membershipRowId = String(formData.get('membership_row_id') ?? '');
+  if (!subCommitteeId || !membershipRowId) return;
+
+  const { data: sc } = await supabase
+    .from('sub_committees')
+    .select('leader_id')
+    .eq('id', subCommitteeId)
+    .maybeSingle();
+
+  if (sc?.leader_id !== profile.id && profile.role_type !== 'super_admin') return;
+
+  const db = createAdminClient() ?? supabase;
+  await db.from('sub_committee_members').delete().eq('id', membershipRowId);
+
+  revalidatePath('/member/sub-committees');
+  revalidatePath('/admin/executives');
+}

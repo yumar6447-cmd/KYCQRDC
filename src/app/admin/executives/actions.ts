@@ -282,3 +282,42 @@ export async function createSubCommitteeAction(formData: FormData) {
   revalidatePath('/admin/executives');
   revalidatePath('/member/sub-committees');
 }
+
+export async function updateSubCommitteeAction(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  if (!ctx) return;
+
+  const id = String(formData.get('sub_committee_id') ?? '');
+  const name = String(formData.get('name') ?? '').trim();
+  const description = String(formData.get('description') ?? '').trim();
+  const leaderId = String(formData.get('leader_id') ?? '');
+  if (!id || !name) return;
+
+  await ctx.supabase
+    .from('sub_committees')
+    .update({
+      name,
+      description: description || null,
+      leader_id: leaderId || null,
+    })
+    .eq('id', id);
+
+  revalidatePath('/admin/executives');
+  revalidatePath('/member/sub-committees');
+}
+
+export async function removeSubCommitteeAction(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  if (!ctx) return;
+
+  const id = String(formData.get('sub_committee_id') ?? '');
+  if (!id) return;
+
+  await ctx.supabase
+    .from('sub_committees')
+    .update({ is_active: false })
+    .eq('id', id);
+
+  revalidatePath('/admin/executives');
+  revalidatePath('/member/sub-committees');
+}

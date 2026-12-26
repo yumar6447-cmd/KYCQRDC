@@ -13,6 +13,8 @@ import {
   assignTaskAction,
   reviewExecutiveReportAction,
   createSubCommitteeAction,
+  updateSubCommitteeAction,
+  removeSubCommitteeAction,
 } from './actions';
 
 async function AdminExecutivesContent() {
@@ -224,22 +226,44 @@ async function AdminExecutivesContent() {
               </form>
             </div>
 
-            <div className="border-t border-slate-100 pt-3 space-y-2 text-xs">
-              <h3 className="font-bold text-slate-900">Sub-Committee List &amp; Members</h3>
+            <div className="border-t border-slate-100 pt-3 space-y-2.5 text-xs">
+              <h3 className="font-bold text-slate-900">Sub-Committee List &amp; Members (Edit / Remove)</h3>
               {(subCommittees ?? []).map((sc) => {
-                const leader = sc.leader as { full_name?: string } | null;
                 const scMembers = (sc.sub_committee_members ?? []) as { id: string; profiles: { full_name?: string } | null }[];
                 return (
-                  <div key={sc.id} className="rounded-lg border border-slate-100 bg-slate-50 p-2.5 space-y-1">
-                    <p className="font-bold text-slate-900">
-                      {sc.name} <span className="font-normal text-slate-500">· Leader: {leader?.full_name ?? 'Unassigned'}</span>
-                    </p>
-                    <p className="text-slate-600">
-                      <strong>Members ({scMembers.length}):</strong>{' '}
-                      {scMembers.length > 0
-                        ? scMembers.map((m) => m.profiles?.full_name).filter(Boolean).join(', ')
-                        : 'No members assigned'}
-                    </p>
+                  <div key={sc.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+                    <form action={updateSubCommitteeAction} className="space-y-1.5">
+                      <input type="hidden" name="sub_committee_id" value={sc.id} />
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <input name="name" required defaultValue={sc.name} className="rounded border border-slate-300 bg-white px-2 py-1 font-semibold" />
+                        <select name="leader_id" defaultValue={sc.leader_id ?? ''} className="rounded border border-slate-300 bg-white px-2 py-1">
+                          <option value="">No Leader</option>
+                          {(members ?? []).map((m) => (
+                            <option key={m.id} value={m.id}>{m.full_name}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="flex gap-1.5">
+                        <input name="description" defaultValue={sc.description ?? ''} placeholder="Description" className="flex-1 rounded border border-slate-300 bg-white px-2 py-1" />
+                        <button type="submit" className="rounded bg-slate-800 px-2.5 py-1 font-semibold text-white">
+                          Save
+                        </button>
+                      </div>
+                    </form>
+                    <div className="flex items-center justify-between gap-2 text-slate-600">
+                      <p>
+                        <strong>Members ({scMembers.length}):</strong>{' '}
+                        {scMembers.length > 0
+                          ? scMembers.map((m) => m.profiles?.full_name).filter(Boolean).join(', ')
+                          : 'No members assigned'}
+                      </p>
+                      <form action={removeSubCommitteeAction}>
+                        <input type="hidden" name="sub_committee_id" value={sc.id} />
+                        <button type="submit" className="rounded bg-red-50 px-2.5 py-1 font-semibold text-red-700 hover:bg-red-100">
+                          Remove
+                        </button>
+                      </form>
+                    </div>
                   </div>
                 );
               })}

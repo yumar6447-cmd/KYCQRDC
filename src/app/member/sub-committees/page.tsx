@@ -4,7 +4,12 @@ import Link from 'next/link';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { PortalShell } from '@/components/PortalShell';
-import { submitSubCommitteeReportAction, addSubCommitteeMemberAction } from './actions';
+import {
+  submitSubCommitteeReportAction,
+  addSubCommitteeMemberAction,
+  updateSubCommitteeInfoAction,
+  removeSubCommitteeMemberAction,
+} from './actions';
 
 async function MemberSubCommitteesContent() {
   if (!isSupabaseConfigured()) redirect('/login');
@@ -78,21 +83,49 @@ async function MemberSubCommitteesContent() {
               </div>
 
               {isLeader && (
-                <form action={addSubCommitteeMemberAction} className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
-                  <input type="hidden" name="sub_committee_id" value={sc.id} />
-                  <span className="text-xs font-semibold text-[var(--brand-green)]">Leader Action:</span>
-                  <select name="member_profile_id" required className="flex-1 min-w-[180px] rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs">
-                    <option value="">Select Member to Add...</option>
-                    {(activeMembers ?? []).map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.full_name} {m.membership_no ? `(${m.membership_no})` : ''}
-                      </option>
-                    ))}
-                  </select>
-                  <button type="submit" className="rounded-lg bg-[var(--brand-green)] px-3 py-1.5 text-xs font-semibold text-white">
-                    Add Member
-                  </button>
-                </form>
+                <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
+                  <form action={updateSubCommitteeInfoAction} className="space-y-2">
+                    <input type="hidden" name="sub_committee_id" value={sc.id} />
+                    <p className="text-xs font-semibold text-[var(--brand-green)]">Leader Action — Edit Sub-Committee:</p>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      <input name="name" required defaultValue={sc.name} className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold" />
+                      <input name="description" defaultValue={sc.description ?? ''} placeholder="Description" className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs" />
+                    </div>
+                    <button type="submit" className="rounded-lg bg-slate-800 px-3 py-1 text-xs font-semibold text-white">
+                      Save Sub-Committee Details
+                    </button>
+                  </form>
+
+                  <form action={addSubCommitteeMemberAction} className="flex flex-wrap items-center gap-2 border-t border-emerald-200 pt-2">
+                    <input type="hidden" name="sub_committee_id" value={sc.id} />
+                    <select name="member_profile_id" required className="flex-1 min-w-[180px] rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs">
+                      <option value="">Select Member to Add...</option>
+                      {(activeMembers ?? []).map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.full_name} {m.membership_no ? `(${m.membership_no})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                    <button type="submit" className="rounded-lg bg-[var(--brand-green)] px-3 py-1.5 text-xs font-semibold text-white">
+                      Add Member
+                    </button>
+                  </form>
+
+                  {members.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 border-t border-emerald-200 pt-2">
+                      {members.map((m) => (
+                        <form key={m.id} action={removeSubCommitteeMemberAction} className="inline-flex items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[11px] border border-slate-200">
+                          <input type="hidden" name="sub_committee_id" value={sc.id} />
+                          <input type="hidden" name="membership_row_id" value={m.id} />
+                          <span>{m.profiles?.full_name}</span>
+                          <button type="submit" className="font-bold text-red-600 hover:text-red-800" title="Remove member">
+                            ×
+                          </button>
+                        </form>
+                      ))}
+                    </div>
+                  )}
+                </div>
               )}
 
               <form action={submitSubCommitteeReportAction} className="space-y-2 border-t border-slate-100 pt-4">
