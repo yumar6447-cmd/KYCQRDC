@@ -153,3 +153,47 @@ export async function addMediaItemAction(formData: FormData) {
   revalidatePath('/media');
   revalidatePath('/admin/cms');
 }
+
+export async function updateSiteContentAction(formData: FormData) {
+  if (!isSupabaseConfigured()) return;
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('id, role_type')
+    .eq('user_id', user.id)
+    .maybeSingle();
+  if (!profile || profile.role_type !== 'super_admin') return;
+
+  const entries = [
+    { key: 'site_hero_title', text: String(formData.get('hero_title') ?? '').trim(), desc: 'Home / Dashboard Hero Title' },
+    { key: 'site_hero_subtitle', text: String(formData.get('hero_subtitle') ?? '').trim(), desc: 'Home / Dashboard Hero Subtitle' },
+    { key: 'site_about_intro', text: String(formData.get('about_intro') ?? '').trim(), desc: 'About Page Intro' },
+    { key: 'site_login_title', text: String(formData.get('login_title') ?? '').trim(), desc: 'Login Page Title' },
+    { key: 'site_login_subtitle', text: String(formData.get('login_subtitle') ?? '').trim(), desc: 'Login Page Subtitle' },
+  ];
+
+  for (const item of entries) {
+    if (!item.text) continue;
+    await supabase.from('system_settings').upsert(
+      {
+        key: item.key,
+        value: { text: item.text },
+        category: 'branding',
+        description: item.desc,
+        is_public: true,
+        updated_by: profile.id,
+      },
+      { onConflict: 'key' }
+    );
+  }
+
+  revalidatePath('/');
+  revalidatePath('/about');
+  revalidatePath('/login');
+  revalidatePath('/admin/cms');
+}

@@ -3,11 +3,17 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { ShieldCheck, BookOpen, Users, School, ArrowRight } from 'lucide-react';
 import { getLocaleContext } from '@/lib/i18n/server';
+import { getSiteContentOverrides } from '@/lib/data/public';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 
 async function HomeContent() {
-  const { locale, dict } = await getLocaleContext();
+  const [{ locale, dict }, overrides] = await Promise.all([
+    getLocaleContext(),
+    getSiteContentOverrides(),
+  ]);
+  const heroTitle = locale === 'en' && overrides.site_hero_title ? overrides.site_hero_title : dict.hero.title;
+  const heroSubtitle = locale === 'en' && overrides.site_hero_subtitle ? overrides.site_hero_subtitle : dict.hero.subtitle;
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -22,10 +28,10 @@ async function HomeContent() {
                 {dict.hero.badge}
               </span>
               <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl lg:text-5xl leading-tight">
-                {dict.hero.title}
+                {heroTitle}
               </h1>
               <p className="max-w-2xl text-base text-slate-600 sm:text-lg">
-                {dict.hero.subtitle}
+                {heroSubtitle}
               </p>
               <div className="flex flex-wrap gap-3 pt-2">
                 <Link

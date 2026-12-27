@@ -84,3 +84,25 @@ export async function getByeLawVersions() {
 
   return data ?? [];
 }
+
+export async function getSiteContentOverrides(): Promise<Record<string, string>> {
+  if (!isSupabaseConfigured()) return {};
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from('system_settings')
+    .select('key, value')
+    .in('key', [
+      'site_hero_title',
+      'site_hero_subtitle',
+      'site_about_intro',
+      'site_login_title',
+      'site_login_subtitle',
+    ]);
+
+  const map: Record<string, string> = {};
+  for (const row of data ?? []) {
+    const txt = (row.value as { text?: string } | null)?.text;
+    if (txt) map[row.key] = txt;
+  }
+  return map;
+}

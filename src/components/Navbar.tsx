@@ -19,6 +19,8 @@ export function Navbar({ dict, locale }: { dict: Dictionary; locale: Locale }) {
     { href: '/media', label: dict.nav.media },
     { href: '/bye-law', label: dict.nav.byeLaw },
     { href: '/contact', label: dict.nav.contact },
+    { href: '/apply', label: dict.nav.apply },
+    { href: '/school-register', label: dict.nav.schoolRegister },
   ];
 
   return (

@@ -9,6 +9,7 @@ import {
   chargeMonthlyDuesAction,
   chargeProjectContributionAction,
   chargePenaltyOrOtherFeeAction,
+  updateFeeChargeAction,
   removeFeeChargeAction,
   verifySchoolPaymentAction,
   recordPaymentAction,
@@ -224,20 +225,16 @@ async function AdminAccountsContent() {
           </div>
 
           <div className="border-t border-slate-100 pt-4">
-            <h3 className="text-sm font-bold text-slate-900">Fee List (Projects, Programs, Penalties &amp; Other Fees)</h3>
-            <div className="mt-2 max-h-48 overflow-y-auto space-y-1.5 text-xs">
+            <h3 className="text-sm font-bold text-slate-900">Fee List (Projects, Programs, Penalties &amp; Other Fees — Edit / Remove)</h3>
+            <div className="mt-2 max-h-64 overflow-y-auto space-y-2 text-xs">
               {(charges ?? []).map((c) => {
                 const memName = c.member_profile_id ? memberNameById.get(c.member_profile_id) : undefined;
                 return (
-                  <div key={c.id} className="flex items-center justify-between gap-2 rounded bg-slate-50 px-2.5 py-1.5">
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold text-slate-900">{c.description}</p>
-                      <p className="text-[11px] text-slate-500">
-                        {memName ?? 'Member'} · {c.charge_type.replace('_', ' ')} · <span className="capitalize">{c.status}</span>
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="font-bold text-slate-900">₦{Number(c.amount).toLocaleString()}</span>
+                  <div key={c.id} className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-slate-600">
+                        {memName ?? 'Member'} · {c.charge_type.replace('_', ' ')}
+                      </span>
                       <form action={removeFeeChargeAction}>
                         <input type="hidden" name="charge_id" value={c.id} />
                         <button type="submit" className="rounded bg-red-50 px-2 py-0.5 font-semibold text-red-700 hover:bg-red-100">
@@ -245,6 +242,20 @@ async function AdminAccountsContent() {
                         </button>
                       </form>
                     </div>
+                    <form action={updateFeeChargeAction} className="flex flex-wrap items-center gap-1.5">
+                      <input type="hidden" name="charge_id" value={c.id} />
+                      <input name="description" required defaultValue={c.description} className="flex-1 min-w-[140px] rounded border border-slate-300 bg-white px-2 py-0.5 font-semibold" />
+                      <input name="amount" type="number" min={0} required defaultValue={c.amount} className="w-20 rounded border border-slate-300 bg-white px-2 py-0.5" />
+                      <select name="status" defaultValue={c.status} className="rounded border border-slate-300 bg-white px-1.5 py-0.5">
+                        <option value="unpaid">Unpaid</option>
+                        <option value="partial">Partial</option>
+                        <option value="paid">Paid</option>
+                        <option value="waived">Waived</option>
+                      </select>
+                      <button type="submit" className="rounded bg-slate-800 px-2.5 py-0.5 font-semibold text-white">
+                        Save
+                      </button>
+                    </form>
                   </div>
                 );
               })}

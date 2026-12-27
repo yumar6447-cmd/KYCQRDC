@@ -147,7 +147,7 @@ export async function createProgramAction(formData: FormData) {
   if (!titleEn) return;
 
   const db = createAdminClient() ?? ctx.supabase;
-  await db.from('programs').insert({
+  const { error: insErr } = await db.from('programs').insert({
     title_en: titleEn,
     program_type: programType,
     description: description || null,
@@ -165,6 +165,22 @@ export async function createProgramAction(formData: FormData) {
     is_published: true,
     created_by: ctx.profile.id,
   });
+
+  if (insErr) {
+    // Fallback to base columns if Phase 10 columns haven't been migrated yet
+    await db.from('programs').insert({
+      title_en: titleEn,
+      program_type: programType,
+      description: description || null,
+      start_date: startDate || null,
+      registration_deadline: deadline || null,
+      base_fee: Number.isFinite(baseFee) ? baseFee : 0,
+      fee_type: feeType,
+      school_discount_pct: 30,
+      is_published: true,
+      created_by: ctx.profile.id,
+    });
+  }
 
   revalidatePath('/admin/programs');
   revalidatePath('/admin/accounts');

@@ -1,5 +1,11 @@
 import { PublicPageShell } from '@/components/PublicPageShell';
+import { getSiteContentOverrides } from '@/lib/data/public';
 import { MapPin, Target, BookOpen } from 'lucide-react';
+
+async function AboutIntro({ fallback }: { fallback: string }) {
+  const overrides = await getSiteContentOverrides();
+  return <p className="text-lg font-medium text-[var(--brand-green)]">{overrides.site_about_intro || fallback}</p>;
+}
 
 export default function AboutPage() {
   return (
@@ -8,7 +14,7 @@ export default function AboutPage() {
         <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 space-y-8">
           <div className="space-y-3">
             <h1 className="text-3xl font-extrabold text-slate-900">{dict.nav.about}</h1>
-            <p className="text-lg font-medium text-[var(--brand-green)]">{dict.orgFull}</p>
+            <AboutIntro fallback={dict.orgFull} />
             <p className="inline-flex items-center gap-2 text-sm text-slate-600">
               <MapPin className="h-4 w-4 text-[var(--brand-red)]" />
               <span>{dict.address}</span>

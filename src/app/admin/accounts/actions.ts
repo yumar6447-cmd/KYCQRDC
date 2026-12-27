@@ -106,7 +106,6 @@ export async function chargeProjectContributionAction(formData: FormData) {
     );
 
     if (insErr) {
-      // Fallback without program_id if column hasn't been migrated yet, or fallback charge_type
       await db.from('invoices_and_charges').insert(
         targetIds.map((memberId) => ({
           payer_type: 'member',
@@ -187,6 +186,40 @@ export async function chargePenaltyOrOtherFeeAction(formData: FormData) {
   revalidatePath('/member');
 }
 
+export async function updateFeeChargeAction(formData: FormData) {
+  const ctx = await getActorContext();
+  if (!ctx || ctx.profile.role_type !== 'super_admin') return;
+
+  const chargeId = String(formData.get('charge_id') ?? '');
+  const description = String(formData.get('description') ?? '').trim();
+  const amount = Number(formData.get('amount') ?? 0);
+  const status = String(formData.get('status') ?? 'unpaid');
+  if (!chargeId || !description || amount < 0) return;
+
+  const db = createAdminClient() ?? ctx.supabase;
+  await db
+    .from('invoices_and_charges')
+    .update({
+      description,
+      amount,
+      status: ['unpaid', 'partial', 'paid', 'waived'].includes(status) ? status : 'unpaid',
+    })
+    .eq('id', chargeId);
+
+  await writeAuditLog({
+    actorUserId: ctx.user.id,
+    actorProfileId: ctx.profile.id,
+    action: 'update_fee_charge',
+    targetTable: 'invoices_and_charges',
+    targetId: chargeId,
+    newData: { description, amount, status },
+  });
+
+  revalidatePath('/admin/accounts');
+  revalidatePath('/member/accounts');
+  revalidatePath('/member');
+}
+
 export async function removeFeeChargeAction(formData: FormData) {
   const ctx = await getActorContext();
   if (!ctx || ctx.profile.role_type !== 'super_admin') return;
@@ -260,7 +293,6 @@ export async function recordPaymentAction(formData: FormData) {
     .select('id')
     .single();
 
-  // Clean / mark selected fee items as paid
   if (invoiceIds.length > 0) {
     await db
       .from('invoices_and_charges')
@@ -357,7 +389,6 @@ export async function removePaymentAction(formData: FormData) {
   const { error: delErr } = await db.from('payments').delete().eq('id', paymentId);
 
   if (delErr) {
-    // Fallback if delete trigger is still active in DB
     await db
       .from('payments')
       .update({

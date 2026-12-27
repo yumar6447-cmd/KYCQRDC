@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { PortalShell } from '@/components/PortalShell';
-import { createNewsPostAction, createMediaAlbumAction, addMediaItemAction } from './actions';
+import { createNewsPostAction, createMediaAlbumAction, addMediaItemAction, updateSiteContentAction } from './actions';
 
 async function CmsContent() {
   if (!isSupabaseConfigured()) redirect('/login');
@@ -21,11 +21,21 @@ async function CmsContent() {
 
   if (!profile || profile.role_type !== 'super_admin') redirect('/login');
 
-  const [{ data: albums }, { data: news }, { data: messages }] = await Promise.all([
+  const [{ data: albums }, { data: news }, { data: messages }, { data: siteSettings }] = await Promise.all([
     supabase.from('media_albums').select('id, title_en, is_published').order('created_at', { ascending: false }),
     supabase.from('news_posts').select('id, title_en, is_published, created_at').order('created_at', { ascending: false }).limit(10),
     supabase.from('contact_messages').select('*').order('created_at', { ascending: false }).limit(10),
+    supabase.from('system_settings').select('key, value').in('key', [
+      'site_hero_title',
+      'site_hero_subtitle',
+      'site_about_intro',
+      'site_login_title',
+      'site_login_subtitle',
+    ]),
   ]);
+
+  const getSiteText = (key: string) =>
+    ((siteSettings ?? []).find((s) => s.key === key)?.value as { text?: string } | undefined)?.text ?? '';
 
   return (
     <PortalShell title="News, Media & CMS" roleBadge="Super Admin" userName={profile.full_name}>
@@ -171,6 +181,40 @@ async function CmsContent() {
               </button>
             </form>
           </div>
+        </section>
+
+        {/* Edit Home / Dashboard, About & Login Page Content */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-2">
+          <h2 className="text-base font-bold text-slate-900">Edit Dashboard / Home, About &amp; Login Page Text</h2>
+          <form action={updateSiteContentAction} className="mt-3 space-y-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Home / Dashboard Hero Title</label>
+                <input name="hero_title" defaultValue={getSiteText('site_hero_title')} placeholder="Custom Home Headline..." className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Home / Dashboard Hero Subtitle</label>
+                <input name="hero_subtitle" defaultValue={getSiteText('site_hero_subtitle')} placeholder="Custom Home Subtitle..." className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+              </div>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">About Page Introduction</label>
+              <textarea name="about_intro" rows={2} defaultValue={getSiteText('site_about_intro')} placeholder="Custom About page text..." className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Login Page Title</label>
+                <input name="login_title" defaultValue={getSiteText('site_login_title')} placeholder="KYCQRDC Portal Sign In" className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Login Page Subtitle</label>
+                <input name="login_subtitle" defaultValue={getSiteText('site_login_subtitle')} placeholder="Select your role and enter your credentials." className="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs" />
+              </div>
+            </div>
+            <button type="submit" className="rounded-xl bg-[var(--brand-green)] px-4 py-2 text-xs font-semibold text-white">
+              Save Website Content
+            </button>
+          </form>
         </section>
 
         {/* Contact Inquiries */}
