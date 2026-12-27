@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { PortalShell } from '@/components/PortalShell';
+import { MemberMultiSelect } from '@/components/MemberMultiSelect';
 import {
   createOfficeAction,
   updateOfficeAction,
@@ -35,7 +36,7 @@ async function AdminExecutivesContent() {
 
   const [{ data: offices }, { data: members }, { data: activeTenures }, { data: subCommittees }, { data: reports }] = await Promise.all([
     supabase.from('roles_and_offices').select('id, name_en').eq('is_active', true).order('sort_order'),
-    supabase.from('profiles').select('id, full_name').eq('status', 'active').order('full_name'),
+    supabase.from('profiles').select('id, full_name, membership_no, gender').eq('status', 'active').neq('role_type', 'school').order('full_name'),
     supabase
       .from('office_tenures')
       .select('*, profiles ( id, full_name, email, phone ), roles_and_offices ( id, name_en )')
@@ -220,17 +221,11 @@ async function AdminExecutivesContent() {
                     <option key={m.id} value={m.id}>{m.full_name}</option>
                   ))}
                 </select>
-                <div>
-                  <p className="text-xs font-semibold text-slate-700 mb-1">Select Members:</p>
-                  <div className="max-h-32 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-2.5 space-y-1 text-xs">
-                    {(members ?? []).map((m) => (
-                      <label key={m.id} className="flex items-center gap-2">
-                        <input type="checkbox" name="member_ids" value={m.id} />
-                        <span>{m.full_name}</span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
+                <MemberMultiSelect
+                  members={members ?? []}
+                  inputName="member_ids"
+                  label="Filter & Select Members (Male / Female)"
+                />
                 <button type="submit" className="rounded-xl bg-[var(--brand-green)] px-4 py-2 text-xs font-semibold text-white">
                   Create Sub-Committee
                 </button>
@@ -290,18 +285,15 @@ async function AdminExecutivesContent() {
           </div>
         </section>
 
-        {/* Assign Task (Multi-Member) */}
+        {/* Assign Task (Multi-Member with Filter & Gender) */}
         <section className="rounded-2xl border border-slate-200 bg-white p-6">
-          <h2 className="text-base font-bold text-slate-900">Assign Task (Select One or Multiple Members)</h2>
+          <h2 className="text-base font-bold text-slate-900">Assign Task (Filter &amp; Select Members)</h2>
           <form action={assignTaskAction} className="mt-3 space-y-2.5">
-            <div className="max-h-28 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-2.5 space-y-1 text-xs">
-              {(members ?? []).map((m) => (
-                <label key={m.id} className="flex items-center gap-2">
-                  <input type="checkbox" name="assigned_to_profile_ids" value={m.id} />
-                  <span>{m.full_name}</span>
-                </label>
-              ))}
-            </div>
+            <MemberMultiSelect
+              members={members ?? []}
+              inputName="assigned_to_profile_ids"
+              label="Filter & Select Members (Male / Female)"
+            />
             <input name="title" required placeholder="Task Title" className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
             <div className="grid grid-cols-2 gap-2">
               <select name="cadence" className="rounded-xl border border-slate-300 px-3 py-2 text-sm">

@@ -5,12 +5,15 @@ import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { PortalShell } from '@/components/PortalShell';
 import { BankAccountCard } from '@/components/BankAccountCard';
+import { MemberMultiSelect } from '@/components/MemberMultiSelect';
+import { FilterableMultiSelect } from '@/components/FilterableMultiSelect';
+import { FeeListManager } from '@/components/FeeListManager';
 import {
   chargeMonthlyDuesAction,
   chargeProjectContributionAction,
   chargePenaltyOrOtherFeeAction,
-  updateFeeChargeAction,
-  removeFeeChargeAction,
+  bulkUpdateFeeChargesAction,
+  bulkRemoveFeeChargesAction,
   verifySchoolPaymentAction,
   recordPaymentAction,
   reversePaymentAction,
@@ -50,7 +53,7 @@ async function AdminAccountsContent() {
     { data: paystackSetting },
   ] = await Promise.all([
     db.rpc('get_committee_financial_summary'),
-    db.from('profiles').select('id, full_name, membership_no').eq('status', 'active').neq('role_type', 'school').order('full_name'),
+    db.from('profiles').select('id, full_name, membership_no, gender').eq('status', 'active').neq('role_type', 'school').order('full_name'),
     db.from('programs').select('id, title_en, program_type').order('created_at', { ascending: false }),
     db
       .from('invoices_and_charges')
@@ -130,7 +133,7 @@ async function AdminAccountsContent() {
 
           <div className="border-t border-slate-100 pt-4">
             <h2 className="text-base font-bold text-slate-900">Add Member Project / Program Contribution Fee</h2>
-            <form action={chargeProjectContributionAction} className="mt-3 space-y-2.5">
+            <form action={chargeProjectContributionAction} className="mt-3 space-y-3">
               <div className="grid grid-cols-2 gap-2 text-xs">
                 <select name="fee_kind" className="rounded-xl border border-slate-300 px-2.5 py-2">
                   <option value="project_contribution">Project Contribution Fee</option>
@@ -143,19 +146,20 @@ async function AdminAccountsContent() {
                   </label>
                   <label className="flex items-center gap-1 font-semibold">
                     <input type="radio" name="project_scope" value="selected" />
-                    Selected
+                    Selected Below
                   </label>
                 </div>
               </div>
-              <div className="max-h-24 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-2 space-y-1 text-xs">
-                {(programs ?? []).map((pr) => (
-                  <label key={pr.id} className="flex items-center gap-2">
-                    <input type="checkbox" name="program_ids" value={pr.id} />
-                    <span>{pr.title_en} ({pr.program_type})</span>
-                  </label>
-                ))}
-                {(programs ?? []).length === 0 && <p className="text-slate-400">No projects/programs added yet.</p>}
-              </div>
+              <FilterableMultiSelect
+                items={(programs ?? []).map((pr) => ({
+                  id: pr.id,
+                  label: pr.title_en,
+                  meta: pr.program_type,
+                }))}
+                inputName="program_ids"
+                label="Select Projects / Programs"
+                placeholder="Filter projects or programs..."
+              />
 
               <div className="flex gap-4 text-xs text-slate-700">
                 <label className="flex items-center gap-1 font-semibold">
@@ -164,17 +168,14 @@ async function AdminAccountsContent() {
                 </label>
                 <label className="flex items-center gap-1 font-semibold">
                   <input type="radio" name="member_scope" value="selected" />
-                  Select Multiple Members
+                  Selected Below (Male / Female / Filter)
                 </label>
               </div>
-              <div className="max-h-24 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-2 space-y-1 text-xs">
-                {(members ?? []).map((m) => (
-                  <label key={m.id} className="flex items-center gap-2">
-                    <input type="checkbox" name="member_ids" value={m.id} />
-                    <span>{m.full_name} ({m.membership_no ?? '—'})</span>
-                  </label>
-                ))}
-              </div>
+              <MemberMultiSelect
+                members={members ?? []}
+                inputName="member_ids"
+                label="Filter & Select Members (Male / Female)"
+              />
 
               <div className="grid grid-cols-2 gap-2">
                 <input name="amount" type="number" min={1} required placeholder="Fee Amount (₦)" className="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
@@ -188,7 +189,7 @@ async function AdminAccountsContent() {
 
           <div className="border-t border-slate-100 pt-4">
             <h2 className="text-base font-bold text-slate-900">Penalties &amp; Other Specified Fee</h2>
-            <form action={chargePenaltyOrOtherFeeAction} className="mt-3 space-y-2.5">
+            <form action={chargePenaltyOrOtherFeeAction} className="mt-3 space-y-3">
               <div className="grid grid-cols-2 gap-2">
                 <select name="charge_type" className="rounded-xl border border-slate-300 px-3 py-2 text-xs">
                   <option value="other_fee">Other Specified Fee</option>
@@ -203,17 +204,14 @@ async function AdminAccountsContent() {
                 </label>
                 <label className="flex items-center gap-1 font-semibold">
                   <input type="radio" name="member_scope" value="selected" />
-                  Select Multiple Members
+                  Selected Below (Male / Female / Filter)
                 </label>
               </div>
-              <div className="max-h-24 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-2 space-y-1 text-xs">
-                {(members ?? []).map((m) => (
-                  <label key={m.id} className="flex items-center gap-2">
-                    <input type="checkbox" name="member_ids" value={m.id} />
-                    <span>{m.full_name}</span>
-                  </label>
-                ))}
-              </div>
+              <MemberMultiSelect
+                members={members ?? []}
+                inputName="member_ids"
+                label="Filter & Select Members (Male / Female)"
+              />
               <div className="grid grid-cols-2 gap-2">
                 <input name="amount" type="number" min={1} required placeholder="Amount (₦)" className="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
                 <input name="due_date" type="date" className="rounded-xl border border-slate-300 px-2 py-2 text-xs" />
@@ -225,42 +223,18 @@ async function AdminAccountsContent() {
           </div>
 
           <div className="border-t border-slate-100 pt-4">
-            <h3 className="text-sm font-bold text-slate-900">Fee List (Projects, Programs, Penalties &amp; Other Fees — Edit / Remove)</h3>
-            <div className="mt-2 max-h-64 overflow-y-auto space-y-2 text-xs">
-              {(charges ?? []).map((c) => {
-                const memName = c.member_profile_id ? memberNameById.get(c.member_profile_id) : undefined;
-                return (
-                  <div key={c.id} className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-semibold text-slate-600">
-                        {memName ?? 'Member'} · {c.charge_type.replace('_', ' ')}
-                      </span>
-                      <form action={removeFeeChargeAction}>
-                        <input type="hidden" name="charge_id" value={c.id} />
-                        <button type="submit" className="rounded bg-red-50 px-2 py-0.5 font-semibold text-red-700 hover:bg-red-100">
-                          Remove
-                        </button>
-                      </form>
-                    </div>
-                    <form action={updateFeeChargeAction} className="flex flex-wrap items-center gap-1.5">
-                      <input type="hidden" name="charge_id" value={c.id} />
-                      <input name="description" required defaultValue={c.description} className="flex-1 min-w-[140px] rounded border border-slate-300 bg-white px-2 py-0.5 font-semibold" />
-                      <input name="amount" type="number" min={0} required defaultValue={c.amount} className="w-20 rounded border border-slate-300 bg-white px-2 py-0.5" />
-                      <select name="status" defaultValue={c.status} className="rounded border border-slate-300 bg-white px-1.5 py-0.5">
-                        <option value="unpaid">Unpaid</option>
-                        <option value="partial">Partial</option>
-                        <option value="paid">Paid</option>
-                        <option value="waived">Waived</option>
-                      </select>
-                      <button type="submit" className="rounded bg-slate-800 px-2.5 py-0.5 font-semibold text-white">
-                        Save
-                      </button>
-                    </form>
-                  </div>
-                );
-              })}
-              {(charges ?? []).length === 0 && <p className="text-slate-500">No fees charged yet.</p>}
-            </div>
+            <FeeListManager
+              charges={(charges ?? []).map((c) => ({
+                id: c.id,
+                memberName: (c.member_profile_id ? memberNameById.get(c.member_profile_id) : undefined) ?? 'Member',
+                charge_type: c.charge_type,
+                description: c.description,
+                amount: Number(c.amount),
+                status: c.status,
+              }))}
+              bulkUpdateAction={bulkUpdateFeeChargesAction}
+              bulkRemoveAction={bulkRemoveFeeChargesAction}
+            />
           </div>
 
           <div className="border-t border-slate-100 pt-4 flex items-center justify-between">
@@ -288,21 +262,16 @@ async function AdminAccountsContent() {
                   <option key={m.id} value={m.id}>{m.full_name} ({m.membership_no ?? '—'})</option>
                 ))}
               </select>
-              <div>
-                <p className="text-xs font-semibold text-slate-700 mb-1">Select Fee(s) to Clean / Mark Paid (optional):</p>
-                <div className="max-h-28 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-2 space-y-1 text-xs">
-                  {(unpaidCharges ?? []).map((uc) => {
-                    const mName = uc.member_profile_id ? memberNameById.get(uc.member_profile_id) : undefined;
-                    return (
-                      <label key={uc.id} className="flex items-center gap-2">
-                        <input type="checkbox" name="invoice_ids" value={uc.id} />
-                        <span>{mName ?? 'Member'} — {uc.description} (₦{Number(uc.amount).toLocaleString()})</span>
-                      </label>
-                    );
-                  })}
-                  {(unpaidCharges ?? []).length === 0 && <p className="text-slate-400">No unpaid fees.</p>}
-                </div>
-              </div>
+              <FilterableMultiSelect
+                items={(unpaidCharges ?? []).map((uc) => ({
+                  id: uc.id,
+                  label: `${(uc.member_profile_id ? memberNameById.get(uc.member_profile_id) : undefined) ?? 'Member'} — ${uc.description}`,
+                  meta: `₦${Number(uc.amount).toLocaleString()}`,
+                }))}
+                inputName="invoice_ids"
+                label="Filter & Select Fee(s) to Clean / Mark Paid"
+                placeholder="Filter unpaid fees..."
+              />
               <div className="grid grid-cols-3 gap-2">
                 <input name="amount" type="number" min={1} required placeholder="Amount (₦)" className="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
                 <select name="method" className="rounded-xl border border-slate-300 px-3 py-2 text-sm">

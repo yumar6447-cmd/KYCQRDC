@@ -186,33 +186,31 @@ export async function chargePenaltyOrOtherFeeAction(formData: FormData) {
   revalidatePath('/member');
 }
 
-export async function updateFeeChargeAction(formData: FormData) {
+export async function bulkUpdateFeeChargesAction(formData: FormData) {
   const ctx = await getActorContext();
   if (!ctx || ctx.profile.role_type !== 'super_admin') return;
 
-  const chargeId = String(formData.get('charge_id') ?? '');
+  const chargeIds = formData.getAll('charge_ids').map((v) => String(v)).filter(Boolean);
   const description = String(formData.get('description') ?? '').trim();
-  const amount = Number(formData.get('amount') ?? 0);
-  const status = String(formData.get('status') ?? 'unpaid');
-  if (!chargeId || !description || amount < 0) return;
+  const amountRaw = String(formData.get('amount') ?? '').trim();
+  const status = String(formData.get('status') ?? '').trim();
+  if (chargeIds.length === 0) return;
+
+  const patch: Record<string, unknown> = {};
+  if (description) patch.description = description;
+  if (amountRaw !== '' && Number(amountRaw) >= 0) patch.amount = Number(amountRaw);
+  if (['unpaid', 'partial', 'paid', 'waived'].includes(status)) patch.status = status;
+  if (Object.keys(patch).length === 0) return;
 
   const db = createAdminClient() ?? ctx.supabase;
-  await db
-    .from('invoices_and_charges')
-    .update({
-      description,
-      amount,
-      status: ['unpaid', 'partial', 'paid', 'waived'].includes(status) ? status : 'unpaid',
-    })
-    .eq('id', chargeId);
+  await db.from('invoices_and_charges').update(patch).in('id', chargeIds);
 
   await writeAuditLog({
     actorUserId: ctx.user.id,
     actorProfileId: ctx.profile.id,
-    action: 'update_fee_charge',
+    action: 'bulk_update_fee_charges',
     targetTable: 'invoices_and_charges',
-    targetId: chargeId,
-    newData: { description, amount, status },
+    newData: { count: chargeIds.length, patch },
   });
 
   revalidatePath('/admin/accounts');
@@ -220,25 +218,25 @@ export async function updateFeeChargeAction(formData: FormData) {
   revalidatePath('/member');
 }
 
-export async function removeFeeChargeAction(formData: FormData) {
+export async function bulkRemoveFeeChargesAction(formData: FormData) {
   const ctx = await getActorContext();
   if (!ctx || ctx.profile.role_type !== 'super_admin') return;
 
-  const chargeId = String(formData.get('charge_id') ?? '');
-  if (!chargeId) return;
+  const chargeIds = formData.getAll('charge_ids').map((v) => String(v)).filter(Boolean);
+  if (chargeIds.length === 0) return;
 
   const db = createAdminClient() ?? ctx.supabase;
   await db
     .from('invoices_and_charges')
     .update({ status: 'reversed', reversal_reason: 'Removed by Super Admin' })
-    .eq('id', chargeId);
+    .in('id', chargeIds);
 
   await writeAuditLog({
     actorUserId: ctx.user.id,
     actorProfileId: ctx.profile.id,
-    action: 'remove_fee_charge',
+    action: 'bulk_remove_fee_charges',
     targetTable: 'invoices_and_charges',
-    targetId: chargeId,
+    newData: { count: chargeIds.length },
   });
 
   revalidatePath('/admin/accounts');
