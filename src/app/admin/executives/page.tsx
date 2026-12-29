@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { PortalShell } from '@/components/PortalShell';
+import { ADMIN_PORTAL_MENU } from '@/lib/navigation/portal-menus';
 import { MemberMultiSelect } from '@/components/MemberMultiSelect';
 import {
   createOfficeAction,
@@ -60,7 +61,7 @@ async function AdminExecutivesContent() {
   const availableOffices = (offices ?? []).filter((o) => !occupiedOfficeIds.has(o.id));
 
   return (
-    <PortalShell title="Executives, Tasks & Reports" roleBadge="Super Admin" userName={profile.full_name}>
+    <PortalShell title="Executives, Tasks & Reports" roleBadge="Super Admin" userName={profile.full_name} menuItems={ADMIN_PORTAL_MENU}>
       <div className="mb-4">
         <Link href="/admin" className="text-xs font-semibold text-[var(--brand-green)] hover:underline">
           ← Back to Admin Dashboard

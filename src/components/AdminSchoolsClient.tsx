@@ -1,8 +1,14 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { CheckCircle2, Eye, Search, ShieldCheck, X, XCircle } from 'lucide-react';
-import { decideSchoolAction, verifySchoolPaymentAction } from '@/app/admin/programs/actions';
+import { ArchiveRestore, CheckCircle2, Eye, Search, ShieldCheck, Trash2, X, XCircle } from 'lucide-react';
+import {
+  decideSchoolAction,
+  verifySchoolPaymentAction,
+  archiveSchoolAction,
+  restoreSchoolAction,
+  permanentDeleteSchoolAction,
+} from '@/app/admin/programs/actions';
 
 export interface AdminSchoolRow {
   id: string;
@@ -41,18 +47,28 @@ export interface AdminSchoolRow {
   status: string;
   decision_reason: string | null;
   created_at: string;
+  is_archived: boolean;
+  has_attached_records: boolean;
 }
 
 export function AdminSchoolsClient({ schools }: { schools: AdminSchoolRow[] }) {
   const [query, setQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected' | 'archived'>('all');
+  const [dateFilter, setDateFilter] = useState('');
   const [selected, setSelected] = useState<AdminSchoolRow | null>(null);
   const [rejecting, setRejecting] = useState<AdminSchoolRow | null>(null);
+  const [removing, setRemoving] = useState<AdminSchoolRow | null>(null);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return schools.filter((s) => {
-      if (statusFilter !== 'all' && s.status !== statusFilter) return false;
+      if (statusFilter === 'archived') {
+        if (!s.is_archived) return false;
+      } else {
+        if (s.is_archived) return false;
+        if (statusFilter !== 'all' && s.status !== statusFilter) return false;
+      }
+      if (dateFilter && s.created_at.slice(0, 10) !== dateFilter) return false;
       if (!q) return true;
       return (
         s.name.toLowerCase().includes(q) ||
@@ -63,7 +79,7 @@ export function AdminSchoolsClient({ schools }: { schools: AdminSchoolRow[] }) {
         s.contact_person.toLowerCase().includes(q)
       );
     });
-  }, [schools, query, statusFilter]);
+  }, [schools, query, statusFilter, dateFilter]);
 
   return (
     <div className="space-y-5">
@@ -79,8 +95,8 @@ export function AdminSchoolsClient({ schools }: { schools: AdminSchoolRow[] }) {
             className="w-full text-sm outline-none"
           />
         </div>
-        <div className="flex flex-wrap gap-2">
-          {(['all', 'pending', 'approved', 'rejected'] as const).map((st) => (
+        <div className="flex flex-wrap items-center gap-2">
+          {(['all', 'pending', 'approved', 'rejected', 'archived'] as const).map((st) => (
             <button
               key={st}
               type="button"
@@ -94,6 +110,25 @@ export function AdminSchoolsClient({ schools }: { schools: AdminSchoolRow[] }) {
               {st}
             </button>
           ))}
+          <input
+            type="date"
+            value={dateFilter}
+            onChange={(e) => setDateFilter(e.target.value)}
+            className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs"
+          />
+          {(query || statusFilter !== 'all' || dateFilter) && (
+            <button
+              type="button"
+              onClick={() => {
+                setQuery('');
+                setStatusFilter('all');
+                setDateFilter('');
+              }}
+              className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700"
+            >
+              Clear filters
+            </button>
+          )}
         </div>
       </div>
 
@@ -189,7 +224,7 @@ export function AdminSchoolsClient({ schools }: { schools: AdminSchoolRow[] }) {
                       </form>
                     )}
 
-                    {s.status !== 'rejected' && (
+                    {s.status !== 'rejected' && !s.is_archived && (
                       <button
                         type="button"
                         onClick={() => setRejecting(s)}
@@ -197,6 +232,28 @@ export function AdminSchoolsClient({ schools }: { schools: AdminSchoolRow[] }) {
                       >
                         <XCircle className="h-3.5 w-3.5" />
                         Reject
+                      </button>
+                    )}
+
+                    {s.is_archived ? (
+                      <form action={restoreSchoolAction} className="inline">
+                        <input type="hidden" name="school_id" value={s.id} />
+                        <button
+                          type="submit"
+                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 font-semibold text-white"
+                        >
+                          <ArchiveRestore className="h-3.5 w-3.5" />
+                          Restore
+                        </button>
+                      </form>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setRemoving(s)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 font-semibold text-red-700"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Remove
                       </button>
                     )}
                   </div>
@@ -326,6 +383,56 @@ export function AdminSchoolsClient({ schools }: { schools: AdminSchoolRow[] }) {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+      {/* Remove / Archive / Permanent Delete Modal */}
+      {removing && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 space-y-4 shadow-xl text-xs">
+            <h3 className="text-base font-bold text-slate-900">Confirm School Removal</h3>
+            <p className="text-slate-600">
+              Removing <strong>{removing.name}</strong> revokes its School Portal access immediately. You can move it to Archive (with Restore) or delete permanently if no payments or registrations are attached.
+            </p>
+            <div className="flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setRemoving(null)}
+                className="rounded-xl border border-slate-300 px-4 py-2 font-semibold text-slate-700"
+              >
+                Cancel
+              </button>
+              <form
+                action={async (fd) => {
+                  await archiveSchoolAction(fd);
+                  setRemoving(null);
+                }}
+              >
+                <input type="hidden" name="school_id" value={removing.id} />
+                <button
+                  type="submit"
+                  className="rounded-xl bg-amber-600 px-4 py-2 font-semibold text-white"
+                >
+                  Move to Archive
+                </button>
+              </form>
+              {!removing.has_attached_records && (
+                <form
+                  action={async (fd) => {
+                    await permanentDeleteSchoolAction(fd);
+                    setRemoving(null);
+                  }}
+                >
+                  <input type="hidden" name="school_id" value={removing.id} />
+                  <button
+                    type="submit"
+                    className="rounded-xl bg-red-600 px-4 py-2 font-semibold text-white"
+                  >
+                    Delete Permanently
+                  </button>
+                </form>
+              )}
+            </div>
           </div>
         </div>
       )}

@@ -3,6 +3,8 @@ import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { PortalShell } from '@/components/PortalShell';
+import { ADMIN_PORTAL_MENU } from '@/lib/navigation/portal-menus';
+import { AdminElectionsClient, type AdminElectionRow } from '@/components/AdminElectionsClient';
 import {
   scheduleMeetingAction,
   recordAttendanceAction,
@@ -27,17 +29,39 @@ async function AdminGovernanceContent() {
     .maybeSingle();
   if (!profile || profile.role_type !== 'super_admin') redirect('/login');
 
-  const [{ data: meetings }, { data: members }, { data: cases }, { data: qa }, { data: requests }] =
+  const [{ data: meetings }, { data: members }, { data: cases }, { data: qa }, { data: requests }, { data: elections }, { data: ballots }] =
     await Promise.all([
       supabase.from('meetings').select('id, title, scheduled_at').order('scheduled_at', { ascending: false }).limit(10),
       supabase.from('profiles').select('id, full_name').eq('status', 'active').order('full_name'),
       supabase.from('discipline_cases').select('*, profiles!discipline_cases_profile_id_fkey ( full_name )').in('status', ['flagged', 'open', 'appealed']),
       supabase.from('qa_threads').select('*').eq('status', 'pending'),
       supabase.from('member_requests').select('*, profiles!member_requests_profile_id_fkey ( full_name )').eq('status', 'submitted'),
+      supabase.from('elections').select('*').order('created_at', { ascending: false }),
+      supabase.from('secret_ballots').select('election_id'),
     ]);
 
+  const voteCountMap = new Map<string, number>();
+  for (const b of ballots ?? []) {
+    voteCountMap.set(b.election_id, (voteCountMap.get(b.election_id) ?? 0) + 1);
+  }
+  const electionRows: AdminElectionRow[] = (elections ?? []).map((el) => ({
+    id: el.id,
+    title: el.title,
+    election_type: el.election_type,
+    ends_at: el.ends_at,
+    is_active: Boolean(el.is_active),
+    is_published: el.is_published === undefined ? true : Boolean(el.is_published),
+    is_archived: Boolean(el.is_archived),
+    votes_count: voteCountMap.get(el.id) ?? 0,
+  }));
+
   return (
-    <PortalShell title="Meetings, Discipline, Q&A & Voting" roleBadge="Governance" userName={profile.full_name}>
+    <PortalShell
+      title="Meetings, Discipline, Q&A & Voting"
+      roleBadge="Governance"
+      userName={profile.full_name}
+      menuItems={ADMIN_PORTAL_MENU}
+    >
       <div className="mb-4">
         <Link href="/admin" className="text-xs font-semibold text-[var(--brand-green)] hover:underline">
           ← Back to Admin Dashboard
@@ -180,6 +204,13 @@ async function AdminGovernanceContent() {
               </div>
             ))}
           </div>
+        </section>
+
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-2 space-y-4">
+          <h2 className="text-base font-bold text-slate-900">
+            Manage Elections &amp; Amendments (Close, Unpublish, Archive &amp; Restore)
+          </h2>
+          <AdminElectionsClient elections={electionRows} />
         </section>
       </div>
     </PortalShell>

@@ -31,7 +31,7 @@ async function SchoolContent() {
   if (!school) {
     redirect('/login?error=school_not_found');
   }
-  if (school.status !== 'approved') {
+  if (school.status !== 'approved' || school.is_archived) {
     redirect('/login?error=school_not_approved');
   }
 
@@ -78,7 +78,11 @@ async function SchoolContent() {
     }
   }
 
-  const amountPaid = (payments ?? [])
+  const visiblePayments = (payments ?? []).filter(
+    (p) => !(p.status === 'reversed' && p.is_archived_by_admin)
+  );
+
+  const amountPaid = visiblePayments
     .filter((p) => p.status === 'recorded')
     .reduce((sum, p) => sum + Number(p.amount), 0);
   const amountToBalance = Math.max(totalToPay - amountPaid, 0);

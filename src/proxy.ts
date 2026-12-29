@@ -91,10 +91,10 @@ export async function proxy(request: NextRequest) {
       if (profile.role_type === 'school') {
         const { data: sch } = await supabase
           .from('schools')
-          .select('status')
+          .select('status, is_archived')
           .eq('user_id', user.id)
           .maybeSingle();
-        if (!sch || sch.status !== 'approved') {
+        if (!sch || sch.status !== 'approved' || sch.is_archived) {
           return NextResponse.redirect(new URL('/login?error=school_not_approved', request.url));
         }
       }

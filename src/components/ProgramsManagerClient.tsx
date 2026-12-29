@@ -1,12 +1,14 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { ArchiveRestore, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
+import { ArchiveRestore, Eye, EyeOff, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import {
   createProgramAction,
   updateProgramAction,
   removeProgramAction,
   restoreProgramAction,
+  togglePublishProgramAction,
+  permanentDeleteProgramAction,
 } from '@/app/admin/programs/actions';
 
 export interface ManagedProgramRow {
@@ -25,20 +27,32 @@ export interface ManagedProgramRow {
   is_yearly: boolean;
   registered_schools_count: number;
   registered_students_count: number;
+  has_attached_records: boolean;
 }
 
 export function ProgramsManagerClient({ programs }: { programs: ManagedProgramRow[] }) {
   const [query, setQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'archived'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'published' | 'draft' | 'archived'>('all');
+  const [typeFilter, setTypeFilter] = useState('all');
+  const [dateFilter, setDateFilter] = useState('');
+  const [viewing, setViewing] = useState<ManagedProgramRow | null>(null);
   const [editing, setEditing] = useState<ManagedProgramRow | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<ManagedProgramRow | null>(null);
   const [showCreate, setShowCreate] = useState(false);
 
+  const types = useMemo(
+    () => Array.from(new Set(programs.map((p) => p.program_type))).sort(),
+    [programs]
+  );
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return programs.filter((p) => {
-      if (statusFilter === 'active' && p.is_archived) return false;
+      if (statusFilter === 'published' && (p.is_archived || !p.is_published)) return false;
+      if (statusFilter === 'draft' && (p.is_archived || p.is_published)) return false;
       if (statusFilter === 'archived' && !p.is_archived) return false;
+      if (typeFilter !== 'all' && p.program_type !== typeFilter) return false;
+      if (dateFilter && p.start_date !== dateFilter && p.registration_deadline !== dateFilter) return false;
       if (!q) return true;
       return (
         p.title_en.toLowerCase().includes(q) ||
@@ -46,38 +60,31 @@ export function ProgramsManagerClient({ programs }: { programs: ManagedProgramRo
         (p.description ?? '').toLowerCase().includes(q)
       );
     });
-  }, [programs, query, statusFilter]);
+  }, [programs, query, statusFilter, typeFilter, dateFilter]);
+
+  function clearFilters() {
+    setQuery('');
+    setStatusFilter('all');
+    setTypeFilter('all');
+    setDateFilter('');
+  }
 
   return (
     <div className="space-y-6">
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4">
-        <div className="flex flex-1 min-w-[220px] items-center gap-2 rounded-xl border border-slate-300 px-3 py-2">
-          <Search className="h-4 w-4 text-slate-400" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search programs by title, type, or description..."
-            className="w-full text-sm outline-none"
-          />
-        </div>
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-1 min-w-[220px] items-center gap-2 rounded-xl border border-slate-300 px-3 py-2">
+            <Search className="h-4 w-4 text-slate-400" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search programs by title, type, or description..."
+              className="w-full text-sm outline-none"
+            />
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {(['all', 'active', 'archived'] as const).map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              onClick={() => setStatusFilter(tab)}
-              className={`rounded-xl px-3.5 py-2 text-xs font-semibold capitalize ${
-                statusFilter === tab
-                  ? 'bg-[var(--brand-green)] text-white'
-                  : 'border border-slate-300 bg-white text-slate-700'
-              }`}
-            >
-              {tab}
-            </button>
-          ))}
           <button
             type="button"
             onClick={() => setShowCreate((v) => !v)}
@@ -86,6 +93,54 @@ export function ProgramsManagerClient({ programs }: { programs: ManagedProgramRo
             <Plus className="h-4 w-4" />
             Add Program
           </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {(['all', 'published', 'draft', 'archived'] as const).map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              onClick={() => setStatusFilter(tab)}
+              className={`rounded-xl px-3 py-1.5 font-semibold capitalize ${
+                statusFilter === tab
+                  ? 'bg-[var(--brand-green)] text-white'
+                  : 'border border-slate-300 bg-white text-slate-700'
+              }`}
+            >
+              {tab}
+            </button>
+          ))}
+
+          <select
+            value={typeFilter}
+            onChange={(e) => setTypeFilter(e.target.value)}
+            className="rounded-xl border border-slate-300 bg-white px-3 py-1.5"
+          >
+            <option value="all">All Types</option>
+            {types.map((t) => (
+              <option key={t} value={t}>
+                {t.replace('_', ' ')}
+              </option>
+            ))}
+          </select>
+
+          <input
+            type="date"
+            value={dateFilter}
+            onChange={(e) => setDateFilter(e.target.value)}
+            title="Filter by start or deadline date"
+            className="rounded-xl border border-slate-300 bg-white px-3 py-1.5"
+          />
+
+          {(query || statusFilter !== 'all' || typeFilter !== 'all' || dateFilter) && (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 font-semibold text-slate-700 hover:bg-slate-100"
+            >
+              Clear filters
+            </button>
+          )}
         </div>
       </div>
 
@@ -134,7 +189,7 @@ export function ProgramsManagerClient({ programs }: { programs: ManagedProgramRo
         </section>
       )}
 
-      {/* Programs Table / Cards */}
+      {/* Programs Table */}
       <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
         <table className="w-full text-left text-xs">
           <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase text-slate-600">
@@ -185,7 +240,15 @@ export function ProgramsManagerClient({ programs }: { programs: ManagedProgramRo
                   )}
                 </td>
                 <td className="px-4 py-3 text-right whitespace-nowrap">
-                  <div className="inline-flex items-center gap-1.5">
+                  <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setViewing(p)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      View
+                    </button>
                     <button
                       type="button"
                       onClick={() => setEditing(p)}
@@ -194,6 +257,20 @@ export function ProgramsManagerClient({ programs }: { programs: ManagedProgramRo
                       <Pencil className="h-3.5 w-3.5" />
                       Edit
                     </button>
+
+                    {!p.is_archived && (
+                      <form action={togglePublishProgramAction} className="inline">
+                        <input type="hidden" name="program_id" value={p.id} />
+                        <input type="hidden" name="publish" value={p.is_published ? 'false' : 'true'} />
+                        <button
+                          type="submit"
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-50"
+                        >
+                          {p.is_published ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                          {p.is_published ? 'Unpublish' : 'Publish'}
+                        </button>
+                      </form>
+                    )}
 
                     {p.is_archived ? (
                       <form action={restoreProgramAction} className="inline">
@@ -231,6 +308,26 @@ export function ProgramsManagerClient({ programs }: { programs: ManagedProgramRo
         </table>
       </div>
 
+      {/* View Modal */}
+      {viewing && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-lg rounded-2xl bg-white p-6 space-y-3 shadow-xl text-xs">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+              <h3 className="text-base font-bold text-slate-900">{viewing.title_en}</h3>
+              <button type="button" onClick={() => setViewing(null)}>
+                <X className="h-4 w-4 text-slate-500" />
+              </button>
+            </div>
+            <p><strong>Type:</strong> {viewing.program_type.replace('_', ' ')}</p>
+            <p><strong>Status:</strong> {viewing.is_archived ? 'Archived' : viewing.is_published ? 'Published' : 'Draft'}</p>
+            <p><strong>Start Date:</strong> {viewing.start_date || 'TBD'} · <strong>Deadline:</strong> {viewing.registration_deadline || '—'}</p>
+            <p><strong>School Fee:</strong> ₦{viewing.base_fee.toLocaleString()} · <strong>Student Fee:</strong> ₦{viewing.student_registration_fee.toLocaleString()}</p>
+            <p><strong>Registrations:</strong> {viewing.registered_schools_count} school(s), {viewing.registered_students_count} student(s)</p>
+            {viewing.description && <p className="whitespace-pre-line text-slate-700 pt-2">{viewing.description}</p>}
+          </div>
+        </div>
+      )}
+
       {/* Edit Modal */}
       {editing && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
@@ -252,6 +349,10 @@ export function ProgramsManagerClient({ programs }: { programs: ManagedProgramRo
               <label className="block space-y-1">
                 <span className="font-semibold text-slate-700">Title</span>
                 <input name="title_en" required defaultValue={editing.title_en} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+              </label>
+              <label className="block space-y-1">
+                <span className="font-semibold text-slate-700">Description</span>
+                <textarea name="description" rows={2} defaultValue={editing.description ?? ''} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
               </label>
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="block space-y-1">
@@ -288,25 +389,15 @@ export function ProgramsManagerClient({ programs }: { programs: ManagedProgramRo
         </div>
       )}
 
-      {/* Confirmation Modal for Remove / Archive */}
+      {/* Confirmation Modal for Remove / Archive / Permanent Delete */}
       {confirmRemove && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 space-y-4 shadow-xl">
             <h3 className="text-base font-bold text-slate-900">Confirm Program Removal</h3>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Are you sure you want to remove <strong>{confirmRemove.title_en}</strong>?
-              {confirmRemove.registered_schools_count > 0 || confirmRemove.registered_students_count > 0 ? (
-                <span className="mt-2 block rounded-lg bg-amber-50 border border-amber-200 p-2.5 text-amber-900 font-medium">
-                  This program has {confirmRemove.registered_schools_count} registered school(s) and{' '}
-                  {confirmRemove.registered_students_count} student(s). It will be <strong>archived</strong> instead of deleted so all records and payments are preserved, and you can restore it anytime.
-                </span>
-              ) : (
-                <span className="mt-2 block text-slate-500">
-                  If this program has any registrations or payments in the database, it will be archived automatically instead of deleted.
-                </span>
-              )}
+              Choose how to remove <strong>{confirmRemove.title_en}</strong>. Moving to Archive hides it from public &amp; school portals while preserving all records and allowing Restore.
             </p>
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setConfirmRemove(null)}
@@ -323,11 +414,27 @@ export function ProgramsManagerClient({ programs }: { programs: ManagedProgramRo
                 <input type="hidden" name="program_id" value={confirmRemove.id} />
                 <button
                   type="submit"
-                  className="rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700"
+                  className="rounded-xl bg-amber-600 px-4 py-2 text-xs font-semibold text-white hover:bg-amber-700"
                 >
-                  Confirm Remove / Archive
+                  Move to Archive
                 </button>
               </form>
+              {!confirmRemove.has_attached_records && (
+                <form
+                  action={async (fd) => {
+                    await permanentDeleteProgramAction(fd);
+                    setConfirmRemove(null);
+                  }}
+                >
+                  <input type="hidden" name="program_id" value={confirmRemove.id} />
+                  <button
+                    type="submit"
+                    className="rounded-xl bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700"
+                  >
+                    Delete Permanently
+                  </button>
+                </form>
+              )}
             </div>
           </div>
         </div>

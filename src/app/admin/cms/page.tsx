@@ -3,6 +3,8 @@ import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { PortalShell } from '@/components/PortalShell';
+import { ADMIN_PORTAL_MENU } from '@/lib/navigation/portal-menus';
+import { AdminNewsClient, type AdminNewsRow } from '@/components/AdminNewsClient';
 import { getAgreementConfig, getRegistrationControls } from '@/lib/registration/controls';
 import { getHomeListOverrides } from '@/lib/data/public';
 import {
@@ -33,7 +35,7 @@ async function CmsContent() {
 
   const [{ data: albums }, { data: news }, { data: messages }, { data: siteSettings }, regControls, memberAg, schoolAg, homeLists] = await Promise.all([
     supabase.from('media_albums').select('id, title_en, is_published').order('created_at', { ascending: false }),
-    supabase.from('news_posts').select('id, title_en, is_published, created_at').order('created_at', { ascending: false }).limit(10),
+    supabase.from('news_posts').select('id, title_en, body_en, is_published, is_archived, created_at').order('created_at', { ascending: false }),
     supabase.from('contact_messages').select('*').order('created_at', { ascending: false }).limit(10),
     supabase.from('system_settings').select('key, value').in('key', [
       'site_hero_title',
@@ -51,8 +53,22 @@ async function CmsContent() {
   const getSiteText = (key: string) =>
     ((siteSettings ?? []).find((s) => s.key === key)?.value as { text?: string } | undefined)?.text ?? '';
 
+  const newsRows: AdminNewsRow[] = (news ?? []).map((n) => ({
+    id: n.id,
+    title_en: n.title_en,
+    body_en: n.body_en ?? '',
+    is_published: Boolean(n.is_published),
+    is_archived: Boolean((n as { is_archived?: boolean }).is_archived),
+    created_at: n.created_at,
+  }));
+
   return (
-    <PortalShell title="News, Media & CMS" roleBadge="Super Admin" userName={profile.full_name}>
+    <PortalShell
+      title="News, Media & CMS"
+      roleBadge="Super Admin"
+      userName={profile.full_name}
+      menuItems={ADMIN_PORTAL_MENU}
+    >
       <div className="mb-4">
         <Link href="/admin" className="text-xs font-semibold text-[var(--brand-green)] hover:underline">
           ← Back to Admin Dashboard
@@ -95,15 +111,8 @@ async function CmsContent() {
               Save News Post
             </button>
           </form>
-          <div className="mt-5 border-t border-slate-100 pt-3 space-y-1.5">
-            {(news ?? []).map((n) => (
-              <div key={n.id} className="flex items-center justify-between text-xs text-slate-600">
-                <span className="truncate font-medium">{n.title_en}</span>
-                <span className={n.is_published ? 'text-[var(--brand-green)]' : 'text-amber-600'}>
-                  {n.is_published ? 'Published' : 'Draft'}
-                </span>
-              </div>
-            ))}
+          <div className="mt-5 border-t border-slate-100 pt-4">
+            <AdminNewsClient posts={newsRows} />
           </div>
         </section>
 

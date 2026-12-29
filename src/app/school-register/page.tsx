@@ -43,9 +43,8 @@ async function SchoolRegisterContent() {
     const [{ data: progs }, { data: settings }] = await Promise.all([
       supabase
         .from('programs')
-        .select('id, title_en, program_type, base_fee')
+        .select('id, title_en, program_type, base_fee, is_archived')
         .eq('is_published', true)
-        .eq('is_archived', false)
         .order('start_date', { ascending: true }),
       supabase
         .from('system_settings')
@@ -53,7 +52,9 @@ async function SchoolRegisterContent() {
         .in('key', ['fee_school_program_default', 'fee_school_student_default']),
     ]);
 
-    programs = (progs ?? []) as ProgramOption[];
+    programs = ((progs ?? []) as (ProgramOption & { is_archived?: boolean })[]).filter(
+      (p) => !p.is_archived
+    );
     const pFee = (settings?.find((s) => s.key === 'fee_school_program_default')?.value as { amount?: number } | undefined)?.amount;
     const sFee = (settings?.find((s) => s.key === 'fee_school_student_default')?.value as { amount?: number } | undefined)?.amount;
     if (pFee !== undefined) programFeeDefault = Number(pFee);

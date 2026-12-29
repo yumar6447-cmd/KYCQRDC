@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { PortalShell } from '@/components/PortalShell';
+import { ADMIN_PORTAL_MENU } from '@/lib/navigation/portal-menus';
 import { SubCommitteeChat } from '@/components/SubCommitteeChat';
 import {
   createSubCommitteeAction,
@@ -55,6 +56,7 @@ async function AdminSubCommitteesContent() {
       title="Sub-Committees & Chat Moderation"
       roleBadge="Super Admin"
       userName={profile.full_name}
+      menuItems={ADMIN_PORTAL_MENU}
     >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <Link href="/admin" className="text-xs font-semibold text-[var(--brand-green)] hover:underline">

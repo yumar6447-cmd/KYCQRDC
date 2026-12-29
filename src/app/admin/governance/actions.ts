@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { sendEmail } from '@/lib/email/resend';
 
 async function getActor() {
@@ -234,4 +235,108 @@ export async function createElectionAction(formData: FormData) {
 
   revalidatePath('/admin/governance');
   revalidatePath('/member/voting');
+}
+
+
+export async function closeElectionAction(formData: FormData) {
+  const ctx = await getActor();
+  if (!ctx || ctx.profile.role_type !== 'super_admin') return;
+
+  const electionId = String(formData.get('election_id') ?? '');
+  if (!electionId) return;
+
+  const db = createAdminClient() ?? ctx.supabase;
+  await db
+    .from('elections')
+    .update({ is_active: false })
+    .eq('id', electionId);
+
+  revalidatePath('/admin/governance');
+  revalidatePath('/member/voting');
+  revalidatePath('/executive/voting');
+}
+
+export async function togglePublishElectionAction(formData: FormData) {
+  const ctx = await getActor();
+  if (!ctx || ctx.profile.role_type !== 'super_admin') return;
+
+  const electionId = String(formData.get('election_id') ?? '');
+  const publish = String(formData.get('publish') ?? '') === 'true';
+  if (!electionId) return;
+
+  const db = createAdminClient() ?? ctx.supabase;
+  await db
+    .from('elections')
+    .update({ is_published: publish })
+    .eq('id', electionId);
+
+  revalidatePath('/admin/governance');
+  revalidatePath('/member/voting');
+  revalidatePath('/executive/voting');
+}
+
+export async function archiveElectionAction(formData: FormData) {
+  const ctx = await getActor();
+  if (!ctx || ctx.profile.role_type !== 'super_admin') return;
+
+  const electionId = String(formData.get('election_id') ?? '');
+  if (!electionId) return;
+
+  const db = createAdminClient() ?? ctx.supabase;
+  await db
+    .from('elections')
+    .update({
+      is_archived: true,
+      is_published: false,
+      is_active: false,
+      archived_at: new Date().toISOString(),
+    })
+    .eq('id', electionId);
+
+  revalidatePath('/admin/governance');
+  revalidatePath('/member/voting');
+  revalidatePath('/executive/voting');
+}
+
+export async function restoreElectionAction(formData: FormData) {
+  const ctx = await getActor();
+  if (!ctx || ctx.profile.role_type !== 'super_admin') return;
+
+  const electionId = String(formData.get('election_id') ?? '');
+  if (!electionId) return;
+
+  const db = createAdminClient() ?? ctx.supabase;
+  await db
+    .from('elections')
+    .update({
+      is_archived: false,
+      archived_at: null,
+    })
+    .eq('id', electionId);
+
+  revalidatePath('/admin/governance');
+  revalidatePath('/member/voting');
+  revalidatePath('/executive/voting');
+}
+
+export async function permanentDeleteElectionAction(formData: FormData) {
+  const ctx = await getActor();
+  if (!ctx || ctx.profile.role_type !== 'super_admin') return;
+
+  const electionId = String(formData.get('election_id') ?? '');
+  if (!electionId) return;
+
+  const db = createAdminClient() ?? ctx.supabase;
+  const [{ count: receiptCount }, { count: ballotCount }] = await Promise.all([
+    db.from('voter_receipts').select('id', { count: 'exact', head: true }).eq('election_id', electionId),
+    db.from('secret_ballots').select('id', { count: 'exact', head: true }).eq('election_id', electionId),
+  ]);
+
+  if ((receiptCount ?? 0) === 0 && (ballotCount ?? 0) === 0) {
+    await db.from('elections').delete().eq('id', electionId);
+  }
+
+  revalidatePath('/admin/governance');
+  revalidatePath('/member/voting');
+  revalidatePath('/executive/voting');
 }

@@ -341,3 +341,149 @@ export async function updateHomeListsAction(formData: FormData) {
   revalidatePath('/');
   revalidatePath('/admin/cms');
 }
+
+
+export async function updateNewsPostAction(formData: FormData) {
+  if (!isSupabaseConfigured()) return;
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('id, role_type')
+    .eq('user_id', user.id)
+    .maybeSingle();
+  if (!profile || profile.role_type !== 'super_admin') return;
+
+  const postId = String(formData.get('post_id') ?? '');
+  const titleEn = String(formData.get('title_en') ?? '').trim();
+  const bodyEn = String(formData.get('body_en') ?? '').trim();
+  if (!postId || !titleEn || !bodyEn) return;
+
+  await supabase
+    .from('news_posts')
+    .update({ title_en: titleEn, body_en: bodyEn })
+    .eq('id', postId);
+
+  revalidatePath('/news');
+  revalidatePath('/admin/cms');
+}
+
+export async function togglePublishNewsPostAction(formData: FormData) {
+  if (!isSupabaseConfigured()) return;
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('role_type')
+    .eq('user_id', user.id)
+    .maybeSingle();
+  if (!profile || profile.role_type !== 'super_admin') return;
+
+  const postId = String(formData.get('post_id') ?? '');
+  const publish = String(formData.get('publish') ?? '') === 'true';
+  if (!postId) return;
+
+  await supabase
+    .from('news_posts')
+    .update({
+      is_published: publish,
+      published_at: publish ? new Date().toISOString() : null,
+    })
+    .eq('id', postId);
+
+  revalidatePath('/news');
+  revalidatePath('/admin/cms');
+}
+
+export async function archiveNewsPostAction(formData: FormData) {
+  if (!isSupabaseConfigured()) return;
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('role_type')
+    .eq('user_id', user.id)
+    .maybeSingle();
+  if (!profile || profile.role_type !== 'super_admin') return;
+
+  const postId = String(formData.get('post_id') ?? '');
+  if (!postId) return;
+
+  await supabase
+    .from('news_posts')
+    .update({
+      is_archived: true,
+      is_published: false,
+      archived_at: new Date().toISOString(),
+    })
+    .eq('id', postId);
+
+  revalidatePath('/news');
+  revalidatePath('/admin/cms');
+}
+
+export async function restoreNewsPostAction(formData: FormData) {
+  if (!isSupabaseConfigured()) return;
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('role_type')
+    .eq('user_id', user.id)
+    .maybeSingle();
+  if (!profile || profile.role_type !== 'super_admin') return;
+
+  const postId = String(formData.get('post_id') ?? '');
+  if (!postId) return;
+
+  await supabase
+    .from('news_posts')
+    .update({
+      is_archived: false,
+      archived_at: null,
+    })
+    .eq('id', postId);
+
+  revalidatePath('/news');
+  revalidatePath('/admin/cms');
+}
+
+export async function permanentDeleteNewsPostAction(formData: FormData) {
+  if (!isSupabaseConfigured()) return;
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('role_type')
+    .eq('user_id', user.id)
+    .maybeSingle();
+  if (!profile || profile.role_type !== 'super_admin') return;
+
+  const postId = String(formData.get('post_id') ?? '');
+  if (!postId) return;
+
+  await supabase.from('news_posts').delete().eq('id', postId);
+
+  revalidatePath('/news');
+  revalidatePath('/admin/cms');
+}

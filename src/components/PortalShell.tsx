@@ -22,8 +22,9 @@ export function PortalShell({
     <div className="min-h-screen bg-gradient-to-b from-[#f3f7f4] to-[#f8fafc] flex flex-col">
       <div className="h-1 w-full bg-gradient-to-r from-[var(--brand-green)] via-[var(--brand-navy)] to-[var(--brand-red)]" />
       <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur shadow-2xs">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3 min-w-0">
+            {menuItems && menuItems.length > 0 && <PortalMenu items={menuItems} />}
             <Link href="/" className="shrink-0 rounded-full ring-2 ring-emerald-100 p-0.5">
               <Image src="/logo.png" alt="KYCQRDC" width={36} height={36} className="h-9 w-9 rounded-full" />
             </Link>
@@ -49,16 +50,7 @@ export function PortalShell({
           </form>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
-        {menuItems && menuItems.length > 0 ? (
-          <div className="flex flex-col lg:flex-row lg:items-start lg:gap-6">
-            <PortalMenu items={menuItems} />
-            <div className="flex-1 min-w-0">{children}</div>
-          </div>
-        ) : (
-          children
-        )}
-      </main>
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">{children}</main>
     </div>
   );
 }

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { PortalShell } from '@/components/PortalShell';
+import { ADMIN_PORTAL_MENU } from '@/lib/navigation/portal-menus';
 import { CsvImportForm } from '@/components/CsvImportForm';
 import {
   decideSchoolAction,
@@ -69,7 +70,7 @@ async function AdminProgramsContent() {
   ]);
 
   return (
-    <PortalShell title="Schools, Programs, Subjects, Scores & Certificates" roleBadge="Super Admin" userName={profile.full_name}>
+    <PortalShell title="Schools, Programs, Subjects, Scores & Certificates" roleBadge="Super Admin" userName={profile.full_name} menuItems={ADMIN_PORTAL_MENU}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <Link href="/admin" className="text-xs font-semibold text-[var(--brand-green)] hover:underline">
           ← Back to Admin Dashboard

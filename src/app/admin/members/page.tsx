@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { PortalShell } from '@/components/PortalShell';
+import { ADMIN_PORTAL_MENU } from '@/lib/navigation/portal-menus';
 import { CsvImportForm } from '@/components/CsvImportForm';
 import {
   approveApplicationAction,
@@ -57,7 +58,7 @@ async function MembersAdminContent() {
   const adminAccounts = (members ?? []).filter((m) => m.role_type === 'super_admin');
 
   return (
-    <PortalShell title="Members, Schools, Admins & Login Credentials" roleBadge="Super Admin" userName={profile.full_name}>
+    <PortalShell title="Members, Schools, Admins & Login Credentials" roleBadge="Super Admin" userName={profile.full_name} menuItems={ADMIN_PORTAL_MENU}>
       <div className="mb-4">
         <Link href="/admin" className="text-xs font-semibold text-[var(--brand-green)] hover:underline">
           ← Back to Admin Dashboard

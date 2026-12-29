@@ -8,6 +8,8 @@ import { BankAccountCard } from '@/components/BankAccountCard';
 import { MemberMultiSelect } from '@/components/MemberMultiSelect';
 import { FilterableMultiSelect } from '@/components/FilterableMultiSelect';
 import { FeeListManager } from '@/components/FeeListManager';
+import { ReversedRecordsSection } from '@/components/ReversedRecordsSection';
+import { ADMIN_PORTAL_MENU } from '@/lib/navigation/portal-menus';
 import {
   chargeMonthlyDuesAction,
   chargeProjectContributionAction,
@@ -82,8 +84,30 @@ async function AdminAccountsContent() {
   };
   const paystackOn = Boolean((paystackSetting?.value as { enabled?: boolean } | null)?.enabled);
 
+  const reversedPayments = (payments ?? [])
+    .filter((p) => p.status === 'reversed')
+    .map((p) => ({
+      id: p.id,
+      payerName: (p.member_profile_id ? memberNameById.get(p.member_profile_id) : undefined) ?? 'Member / School',
+      receipt_no: p.receipt_no,
+      amount: Number(p.amount ?? 0),
+      method: p.method,
+      reversal_reason: p.reversal_reason ?? null,
+      created_at: p.created_at,
+      is_archived_by_admin: Boolean(p.is_archived_by_admin),
+    }));
+
+  const visiblePayments = (payments ?? []).filter(
+    (p) => !(p.status === 'reversed' && p.is_archived_by_admin)
+  );
+
   return (
-    <PortalShell title="Accounts, Fees & Audit" roleBadge="Finance / Admin" userName={profile.full_name}>
+    <PortalShell
+      title="Accounts, Fees & Audit"
+      roleBadge="Finance / Admin"
+      userName={profile.full_name}
+      menuItems={ADMIN_PORTAL_MENU}
+    >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <Link href="/admin" className="text-xs font-semibold text-[var(--brand-green)] hover:underline">
           ← Back to Admin Dashboard
@@ -326,7 +350,7 @@ async function AdminAccountsContent() {
           <div>
             <h2 className="text-base font-bold text-slate-900">Recent Payments (Immutable Ledger)</h2>
             <div className="mt-3 space-y-2 text-xs">
-              {(payments ?? []).map((p) => {
+              {visiblePayments.map((p) => {
                 const payerName = p.member_profile_id ? memberNameById.get(p.member_profile_id) : undefined;
                 return (
                   <div key={p.id} className="rounded-lg border border-slate-100 bg-slate-50 p-3 space-y-2">
@@ -384,6 +408,10 @@ async function AdminAccountsContent() {
               })}
             </div>
           </div>
+
+          {profile.role_type === 'super_admin' && (
+            <ReversedRecordsSection payments={reversedPayments} />
+          )}
 
           <div className="border-t border-slate-100 pt-4">
             <h3 className="text-sm font-bold text-slate-900">Auditor Notes</h3>

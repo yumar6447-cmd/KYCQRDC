@@ -39,7 +39,9 @@ async function MemberVotingContent() {
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="space-y-4">
           <h2 className="text-base font-bold text-slate-900">Active Secret-Ballot Votes</h2>
-          {(elections ?? []).map((el) => {
+          {(elections ?? [])
+            .filter((el) => el.is_published !== false && !el.is_archived)
+            .map((el) => {
             const hasVoted = votedIds.has(el.id);
             const options = (el.election_options ?? []) as { id: string; label: string }[];
             return (

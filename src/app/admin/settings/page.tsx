@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { PortalShell } from '@/components/PortalShell';
+import { ADMIN_PORTAL_MENU } from '@/lib/navigation/portal-menus';
 import { updateSystemSettingAction } from './actions';
 
 async function AdminSettingsContent() {
@@ -26,7 +27,7 @@ async function AdminSettingsContent() {
   ]);
 
   return (
-    <PortalShell title="Settings, Backups & Audit Logs" roleBadge="Super Admin" userName={profile.full_name}>
+    <PortalShell title="Settings, Backups & Audit Logs" roleBadge="Super Admin" userName={profile.full_name} menuItems={ADMIN_PORTAL_MENU}>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <Link href="/admin" className="text-xs font-semibold text-[var(--brand-green)] hover:underline">
           ← Back to Admin Dashboard

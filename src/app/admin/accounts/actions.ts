@@ -501,3 +501,70 @@ export async function togglePaystackAction(formData: FormData) {
   revalidatePath('/admin/accounts');
   revalidatePath('/member/accounts');
 }
+
+
+export async function archiveReversedPaymentsAction(formData: FormData) {
+  const ctx = await getActorContext();
+  if (!ctx || ctx.profile.role_type !== 'super_admin') return;
+
+  const ids = formData.getAll('payment_ids').map((v) => String(v)).filter(Boolean);
+  if (ids.length === 0) return;
+
+  const db = createAdminClient() ?? ctx.supabase;
+  await db
+    .from('payments')
+    .update({
+      is_archived_by_admin: true,
+      archived_at: new Date().toISOString(),
+      archived_by: ctx.profile.id,
+    })
+    .in('id', ids)
+    .eq('status', 'reversed');
+
+  await writeAuditLog({
+    actorUserId: ctx.user.id,
+    actorProfileId: ctx.profile.id,
+    action: 'archive_reversed_payments',
+    targetTable: 'payments',
+    newData: { count: ids.length, ids },
+  });
+
+  revalidatePath('/admin/accounts');
+  revalidatePath('/member/accounts');
+  revalidatePath('/member');
+  revalidatePath('/executive/accounts');
+  revalidatePath('/school');
+}
+
+export async function restoreReversedPaymentAction(formData: FormData) {
+  const ctx = await getActorContext();
+  if (!ctx || ctx.profile.role_type !== 'super_admin') return;
+
+  const paymentId = String(formData.get('payment_id') ?? '');
+  if (!paymentId) return;
+
+  const db = createAdminClient() ?? ctx.supabase;
+  await db
+    .from('payments')
+    .update({
+      is_archived_by_admin: false,
+      archived_at: null,
+      archived_by: null,
+    })
+    .eq('id', paymentId)
+    .eq('status', 'reversed');
+
+  await writeAuditLog({
+    actorUserId: ctx.user.id,
+    actorProfileId: ctx.profile.id,
+    action: 'restore_reversed_payment',
+    targetTable: 'payments',
+    targetId: paymentId,
+  });
+
+  revalidatePath('/admin/accounts');
+  revalidatePath('/member/accounts');
+  revalidatePath('/member');
+  revalidatePath('/executive/accounts');
+  revalidatePath('/school');
+}

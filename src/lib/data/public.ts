@@ -24,28 +24,29 @@ export async function getPublishedPrograms() {
   if (!isSupabaseConfigured()) return [];
   await connection();
   const supabase = await createClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('programs')
     .select('*, venues ( name, address )')
     .eq('is_published', true)
-    .eq('is_archived', false)
     .order('start_date', { ascending: true });
 
-  return data ?? [];
+  if (error || !data) return [];
+  return data.filter((p) => !p.is_archived);
 }
 
 export async function getPublishedNews(limit = 20) {
   if (!isSupabaseConfigured()) return [];
   await connection();
   const supabase = await createClient();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('news_posts')
     .select('*')
     .eq('is_published', true)
     .order('published_at', { ascending: false })
     .limit(limit);
 
-  return data ?? [];
+  if (error || !data) return [];
+  return data.filter((n) => !n.is_archived);
 }
 
 export async function getPublishedMediaAlbums() {

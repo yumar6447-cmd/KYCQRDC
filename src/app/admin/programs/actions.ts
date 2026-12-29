@@ -284,7 +284,27 @@ export async function updateProgramAction(formData: FormData) {
   revalidatePath('/school');
 }
 
-export async function removeProgramAction(formData: FormData) {
+export async function togglePublishProgramAction(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  if (!ctx) return;
+
+  const programId = String(formData.get('program_id') ?? '');
+  const publish = String(formData.get('publish') ?? '') === 'true';
+  if (!programId) return;
+
+  const admin = createAdminClient();
+  const db = admin ?? ctx.supabase;
+  await db.from('programs').update({ is_published: publish }).eq('id', programId);
+
+  revalidatePath('/admin/programs');
+  revalidatePath('/admin/programs/manage');
+  revalidatePath('/programs');
+  revalidatePath('/');
+  revalidatePath('/school-register');
+  revalidatePath('/school');
+}
+
+export async function permanentDeleteProgramAction(formData: FormData) {
   const ctx = await requireSuperAdmin();
   if (!ctx) return;
 
@@ -305,18 +325,36 @@ export async function removeProgramAction(formData: FormData) {
   const hasRecords =
     (reqCount ?? 0) > 0 || (studentCount ?? 0) > 0 || (invCount ?? 0) > 0 || (payCount ?? 0) > 0;
 
-  if (hasRecords) {
-    await db
-      .from('programs')
-      .update({
-        is_archived: true,
-        is_published: false,
-        archived_at: new Date().toISOString(),
-      })
-      .eq('id', programId);
-  } else {
+  if (!hasRecords) {
     await db.from('programs').delete().eq('id', programId);
   }
+
+  revalidatePath('/admin/programs');
+  revalidatePath('/admin/programs/manage');
+  revalidatePath('/programs');
+  revalidatePath('/');
+  revalidatePath('/school-register');
+  revalidatePath('/school');
+}
+
+export async function removeProgramAction(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  if (!ctx) return;
+
+  const programId = String(formData.get('program_id') ?? '');
+  if (!programId) return;
+
+  const admin = createAdminClient();
+  const db = admin ?? ctx.supabase;
+
+  await db
+    .from('programs')
+    .update({
+      is_archived: true,
+      is_published: false,
+      archived_at: new Date().toISOString(),
+    })
+    .eq('id', programId);
 
   revalidatePath('/admin/programs');
   revalidatePath('/admin/programs/manage');
@@ -736,4 +774,92 @@ export async function importSchoolsCsvAction(
   } catch (err) {
     return { error: err instanceof Error ? err.message : 'Failed to parse CSV/Excel file.' };
   }
+}
+
+
+export async function archiveSchoolAction(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  const admin = createAdminClient();
+  if (!ctx || !admin) return;
+
+  const schoolId = String(formData.get('school_id') ?? '');
+  if (!schoolId) return;
+
+  await admin
+    .from('schools')
+    .update({
+      is_archived: true,
+      archived_at: new Date().toISOString(),
+    })
+    .eq('id', schoolId);
+
+  await writeAuditLog({
+    actorUserId: ctx.user.id,
+    actorProfileId: ctx.profile.id,
+    action: 'archive_school',
+    targetTable: 'schools',
+    targetId: schoolId,
+  });
+
+  revalidatePath('/admin/schools');
+  revalidatePath('/admin/programs');
+  revalidatePath('/school');
+}
+
+export async function restoreSchoolAction(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  const admin = createAdminClient();
+  if (!ctx || !admin) return;
+
+  const schoolId = String(formData.get('school_id') ?? '');
+  if (!schoolId) return;
+
+  await admin
+    .from('schools')
+    .update({
+      is_archived: false,
+      archived_at: null,
+    })
+    .eq('id', schoolId);
+
+  await writeAuditLog({
+    actorUserId: ctx.user.id,
+    actorProfileId: ctx.profile.id,
+    action: 'restore_school',
+    targetTable: 'schools',
+    targetId: schoolId,
+  });
+
+  revalidatePath('/admin/schools');
+  revalidatePath('/admin/programs');
+  revalidatePath('/school');
+}
+
+export async function permanentDeleteSchoolAction(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  const admin = createAdminClient();
+  if (!ctx || !admin) return;
+
+  const schoolId = String(formData.get('school_id') ?? '');
+  if (!schoolId) return;
+
+  const [{ count: reqCount }, { count: stuCount }, { count: payCount }] = await Promise.all([
+    admin.from('school_program_requests').select('id', { count: 'exact', head: true }).eq('school_id', schoolId),
+    admin.from('program_students').select('id', { count: 'exact', head: true }).eq('school_id', schoolId),
+    admin.from('payments').select('id', { count: 'exact', head: true }).eq('school_id', schoolId),
+  ]);
+
+  if ((reqCount ?? 0) === 0 && (stuCount ?? 0) === 0 && (payCount ?? 0) === 0) {
+    await admin.from('schools').delete().eq('id', schoolId);
+    await writeAuditLog({
+      actorUserId: ctx.user.id,
+      actorProfileId: ctx.profile.id,
+      action: 'permanent_delete_school',
+      targetTable: 'schools',
+      targetId: schoolId,
+    });
+  }
+
+  revalidatePath('/admin/schools');
+  revalidatePath('/admin/programs');
 }

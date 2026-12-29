@@ -46,10 +46,14 @@ async function MemberAccountsContent() {
     current_balance: 0,
   };
 
+  const visiblePayments = (payments ?? []).filter(
+    (p) => !(p.status === 'reversed' && p.is_archived_by_admin)
+  );
+
   const totalCharged = (invoices ?? [])
     .filter((i) => !['waived', 'reversed'].includes(i.status))
     .reduce((acc, i) => acc + Number(i.net_amount ?? i.amount), 0);
-  const totalPaid = (payments ?? [])
+  const totalPaid = visiblePayments
     .filter((p) => p.status === 'recorded')
     .reduce((acc, p) => acc + Number(p.amount), 0);
   const ownBalance = Math.max(totalCharged - totalPaid, 0);
