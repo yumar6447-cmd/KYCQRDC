@@ -130,7 +130,6 @@ export async function submitMemberApplicationAction(
           is_under_18: isUnder18,
           guardian_name: isUnder18 ? guardianName : null,
           guardian_contact: isUnder18 ? guardianPhone : null,
-          admin_visible_password: generatedPassword,
           status: 'pending',
         },
         { onConflict: 'user_id' }

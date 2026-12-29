@@ -246,11 +246,6 @@ export async function adminChangePasswordAction(formData: FormData) {
     email_confirm: true,
   });
 
-  await admin
-    .from('profiles')
-    .update({ admin_visible_password: newPassword })
-    .eq('user_id', userId);
-
   await writeAuditLog({
     actorUserId: ctx.user.id,
     actorProfileId: ctx.profile.id,
@@ -294,10 +289,7 @@ export async function decideProfileEditAction(formData: FormData) {
 
     await admin
       .from('profiles')
-      .update({
-        ...proposed,
-        ...(newPassword ? { admin_visible_password: newPassword } : {}),
-      })
+      .update(proposed)
       .eq('id', req.profile_id);
   }
 
@@ -356,7 +348,6 @@ export async function createAdminAccountAction(formData: FormData) {
       role_type: 'super_admin',
       full_name: fullName,
       email,
-      admin_visible_password: password,
       status: 'active',
       joined_at: new Date().toISOString(),
     },
@@ -389,7 +380,6 @@ export async function updateAdminAccountAction(formData: FormData) {
     .update({
       full_name: fullName,
       email,
-      ...(password.length >= 8 ? { admin_visible_password: password } : {}),
     })
     .eq('id', profileId);
 
@@ -481,7 +471,6 @@ async function upsertDirectMemberRecord(
       nationality: input.nationality?.trim() || null,
       occupation: input.occupation?.trim() || null,
       activities_note: input.activitiesNote?.trim() || null,
-      admin_visible_password: password,
       status: 'active',
       joined_at: joinedAt,
     },

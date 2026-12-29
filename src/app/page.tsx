@@ -3,14 +3,15 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { ShieldCheck, BookOpen, Users, School, ArrowRight } from 'lucide-react';
 import { getLocaleContext } from '@/lib/i18n/server';
-import { getSiteContentOverrides } from '@/lib/data/public';
+import { getSiteContentOverrides, getPublishedPrograms } from '@/lib/data/public';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 
 async function HomeContent() {
-  const [{ locale, dict }, overrides] = await Promise.all([
+  const [{ locale, dict }, overrides, publishedPrograms] = await Promise.all([
     getLocaleContext(),
     getSiteContentOverrides(),
+    getPublishedPrograms(),
   ]);
   const heroTitle = locale === 'en' && overrides.site_hero_title ? overrides.site_hero_title : dict.hero.title;
   const heroSubtitle = locale === 'en' && overrides.site_hero_subtitle ? overrides.site_hero_subtitle : dict.hero.subtitle;
@@ -108,6 +109,32 @@ async function HomeContent() {
                   </span>
                 ))}
               </div>
+              {publishedPrograms.length > 0 && (
+                <div className="mt-5 border-t border-slate-100 pt-4 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                      Published Programs &amp; Projects
+                    </h3>
+                    <Link href="/programs" className="text-xs font-semibold text-[var(--brand-green)] hover:underline">
+                      View All →
+                    </Link>
+                  </div>
+                  <div className="space-y-1.5">
+                    {publishedPrograms.slice(0, 4).map((prog) => (
+                      <Link
+                        key={prog.id}
+                        href="/programs"
+                        className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50 px-3 py-2 text-xs hover:border-emerald-200"
+                      >
+                        <span className="font-semibold text-slate-900">{prog.title_en}</span>
+                        <span className="uppercase text-[10px] font-bold text-[var(--brand-green)]">
+                          {prog.program_type.replace('_', ' ')}
+                        </span>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </section>

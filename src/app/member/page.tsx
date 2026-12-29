@@ -16,11 +16,12 @@ async function MemberContent() {
 
   const { data: profile } = await supabase
     .from('profiles')
-    .select('id, full_name, membership_no')
+    .select('id, full_name, membership_no, role_type')
     .eq('user_id', user.id)
     .maybeSingle();
 
   if (!profile) redirect('/login');
+  if (profile.role_type === 'executive') redirect('/executive');
 
   const [{ data: summaryRows }, { data: invoices }, { data: payments }] = await Promise.all([
     supabase.rpc('get_committee_financial_summary'),

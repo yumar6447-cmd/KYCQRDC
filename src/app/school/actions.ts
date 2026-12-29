@@ -111,6 +111,24 @@ export async function registerSingleStudentAction(formData: FormData) {
     subject_name: subjectName,
   });
 
+  // Add student fee to school account
+  const admin = createAdminClient();
+  const db = admin ?? supabase;
+  const { data: studentFeeSetting } = await db
+    .from('system_settings')
+    .select('value')
+    .eq('key', 'fee_school_student_default')
+    .maybeSingle();
+  const defaultStudentFee = Number((studentFeeSetting?.value as { amount?: number } | undefined)?.amount ?? 2000);
+  await db.from('invoices_and_charges').insert({
+    payer_type: 'school',
+    school_id: school.id,
+    program_id: programId,
+    charge_type: 'program_fee',
+    description: `Student Registration Fee: ${studentName}`,
+    amount: defaultStudentFee,
+  });
+
   revalidatePath('/school');
 }
 
@@ -172,6 +190,23 @@ export async function importStudentsExcelAction(formData: FormData) {
 
   if (toInsert.length > 0) {
     await supabase.from('program_students').insert(toInsert);
+
+    const admin = createAdminClient();
+    const db = admin ?? supabase;
+    const { data: studentFeeSetting } = await db
+      .from('system_settings')
+      .select('value')
+      .eq('key', 'fee_school_student_default')
+      .maybeSingle();
+    const defaultStudentFee = Number((studentFeeSetting?.value as { amount?: number } | undefined)?.amount ?? 2000);
+    await db.from('invoices_and_charges').insert({
+      payer_type: 'school',
+      school_id: school.id,
+      program_id: programId,
+      charge_type: 'program_fee',
+      description: `Bulk Student Registration (${toInsert.length} students)`,
+      amount: toInsert.length * defaultStudentFee,
+    });
   }
 
   revalidatePath('/school');
@@ -246,10 +281,12 @@ export async function updateSchoolProfileAction(formData: FormData) {
   const phone = String(formData.get('phone') ?? '').trim();
   const email = String(formData.get('email') ?? '').trim().toLowerCase();
   const newPassword = String(formData.get('new_password') ?? '');
+  const confirmPassword = String(formData.get('confirm_password') ?? '');
 
   if (!name || !address || !headName || !contactPerson || !phone || !email) return;
 
   if (newPassword) {
+    if (newPassword !== confirmPassword) return;
     const pwErr = validateStrongPassword(newPassword);
     if (pwErr) return;
   }

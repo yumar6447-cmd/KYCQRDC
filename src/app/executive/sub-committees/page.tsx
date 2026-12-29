@@ -1,5 +1,1 @@
-import { redirect } from 'next/navigation';
-
-export default function ExecutiveSubCommitteesRedirect() {
-  redirect('/member/sub-committees');
-}
+export { default } from '@/app/member/sub-committees/page';

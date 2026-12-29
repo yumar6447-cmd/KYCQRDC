@@ -1,7 +1,9 @@
+import { connection } from 'next/server';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 
 export async function getActiveExecutives() {
   if (!isSupabaseConfigured()) return [];
+  await connection();
   const supabase = await createClient();
   const { data } = await supabase
     .from('roles_and_offices')
@@ -20,6 +22,7 @@ export async function getActiveExecutives() {
 
 export async function getPublishedPrograms() {
   if (!isSupabaseConfigured()) return [];
+  await connection();
   const supabase = await createClient();
   const { data } = await supabase
     .from('programs')
@@ -32,6 +35,7 @@ export async function getPublishedPrograms() {
 
 export async function getPublishedNews(limit = 20) {
   if (!isSupabaseConfigured()) return [];
+  await connection();
   const supabase = await createClient();
   const { data } = await supabase
     .from('news_posts')

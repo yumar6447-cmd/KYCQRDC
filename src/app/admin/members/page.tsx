@@ -43,7 +43,7 @@ async function MembersAdminContent() {
       .order('created_at', { ascending: true }),
     db
       .from('profiles')
-      .select('id, user_id, full_name, membership_no, email, phone, status, role_type, nationality, occupation, admin_visible_password')
+      .select('id, user_id, full_name, membership_no, email, phone, status, role_type, nationality, occupation')
       .neq('role_type', 'school')
       .order('created_at', { ascending: false })
       .limit(500),
@@ -202,10 +202,10 @@ async function MembersAdminContent() {
           </div>
         </section>
 
-        {/* All Member & Executive Accounts (Schools separated to Admin -> Programs & Schools) */}
+        {/* All Member & Executive Accounts (Passwords are always hidden for security) */}
         <section className="rounded-2xl border border-slate-200 bg-white p-6">
           <h2 className="text-base font-bold text-slate-900">
-            All Member &amp; Executive Accounts — Details, Current Password &amp; IDs
+            All Member &amp; Executive Accounts — Details &amp; IDs
           </h2>
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-left text-xs">
@@ -213,8 +213,8 @@ async function MembersAdminContent() {
                 <tr className="border-b border-slate-200 text-slate-500">
                   <th className="py-2 pr-3">ID No.</th>
                   <th className="py-2 pr-3">Name &amp; Role</th>
-                  <th className="py-2 pr-3">Login Email &amp; Current Password</th>
-                  <th className="py-2 pr-3">Change Password</th>
+                  <th className="py-2 pr-3">Login Email</th>
+                  <th className="py-2 pr-3">Reset Password</th>
                   <th className="py-2 pr-3">Status</th>
                   <th className="py-2">Actions</th>
                 </tr>
@@ -242,9 +242,7 @@ async function MembersAdminContent() {
                     </td>
                     <td className="py-2.5 pr-3 font-mono text-slate-700">
                       <p>{m.email}</p>
-                      <p className="text-[11px] text-emerald-700">
-                        Pass: {m.admin_visible_password ?? 'Set externally'}
-                      </p>
+                      <p className="text-[11px] text-slate-400">Password hidden</p>
                     </td>
                     <td className="py-2.5 pr-3">
                       {m.user_id ? (
@@ -252,7 +250,7 @@ async function MembersAdminContent() {
                           <input type="hidden" name="user_id" value={m.user_id} />
                           <input
                             name="new_password"
-                            type="text"
+                            type="password"
                             minLength={8}
                             required
                             placeholder="New password (8+)"

@@ -2,7 +2,8 @@
 
 import { useActionState, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, School, Sparkles, Eye, EyeOff } from 'lucide-react';
+import { ArrowLeft, School } from 'lucide-react';
+import { BankAccountCard } from '@/components/BankAccountCard';
 import { submitSchoolRegistrationAction, type SchoolRegState } from './actions';
 
 export interface ProgramOption {
@@ -10,31 +11,30 @@ export interface ProgramOption {
   title_en: string;
   program_type: string;
   base_fee: number;
-  school_discount_pct: number;
 }
 
 const initialState: SchoolRegState = {};
 
-function makeStrongPassword(): string {
-  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-  const lower = 'abcdefghijkmnopqrstuvwxyz';
-  const digits = '23456789';
-  const symbols = '@#$%&*!?';
-  const all = upper + lower + digits + symbols;
-  const pick = (s: string) => s[Math.floor(Math.random() * s.length)];
-  const chars = [pick(upper), pick(lower), pick(digits), pick(symbols)];
-  for (let i = 4; i < 12; i++) chars.push(pick(all));
-  return chars.sort(() => Math.random() - 0.5).join('');
-}
-
-export function SchoolRegisterForm({ programs }: { programs: ProgramOption[] }) {
+export function SchoolRegisterForm({
+  programs,
+  programFeeDefault,
+  studentFeeDefault,
+}: {
+  programs: ProgramOption[];
+  programFeeDefault: number;
+  studentFeeDefault: number;
+}) {
   const [state, dispatch, pending] = useActionState(submitSchoolRegistrationAction, initialState);
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
+  const [selectedProgramId, setSelectedProgramId] = useState('');
+  const [studentCount, setStudentCount] = useState(0);
+  const [amountPaid, setAmountPaid] = useState(0);
+
+  const total = (selectedProgramId ? programFeeDefault : 0) + Math.max(studentCount, 0) * studentFeeDefault;
+  const balance = Math.max(total - Math.max(amountPaid, 0), 0);
 
   return (
     <div className="min-h-screen bg-[var(--surface-muted)] px-4 py-8 sm:px-6">
-      <div className="mx-auto max-w-2xl space-y-5">
+      <div className="mx-auto max-w-3xl space-y-5">
         <Link
           href="/"
           className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-[var(--brand-green)]"
@@ -43,232 +43,261 @@ export function SchoolRegisterForm({ programs }: { programs: ProgramOption[] }) 
           <span>Back to Home</span>
         </Link>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8">
-          <div className="flex items-center gap-2.5 text-[var(--brand-green)]">
-            <School className="h-6 w-6" />
-            <h1 className="text-2xl font-extrabold text-slate-900">New School Registration</h1>
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8 space-y-6">
+          <div>
+            <div className="flex items-center gap-2.5 text-[var(--brand-green)]">
+              <School className="h-6 w-6" />
+              <h1 className="text-2xl font-extrabold text-slate-900">School Registration Portal</h1>
+            </div>
+            <p className="mt-1 text-sm text-slate-600">
+              Complete all sections below. Once Super Admin verifies your details and payment, your School ID (e.g.{' '}
+              <code>KYCQRDC/SCH/001</code>) and a secure password setup link will be sent to your email.
+            </p>
           </div>
-          <p className="mt-1 text-sm text-slate-600">
-            Register your school under KYCQRDC. Complete your school details, upload your school logo, create a strong password, and select a program to attend.
-          </p>
 
           {state.success && (
-            <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 space-y-3">
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900 space-y-3">
               <p className="font-semibold">{state.success}</p>
               {state.details && (
                 <div className="rounded-lg border border-emerald-200 bg-white p-3 text-xs space-y-1 text-slate-700">
-                  <p className="font-bold text-slate-900">Submitted School Registration Details:</p>
-                  <p><strong>School Name:</strong> {state.details.name}</p>
-                  {state.details.schoolType && <p><strong>School Type:</strong> {state.details.schoolType}</p>}
-                  {state.details.schoolNumber && <p><strong>School Number:</strong> {state.details.schoolNumber}</p>}
-                  {state.details.establishedDate && <p><strong>Established Date:</strong> {state.details.establishedDate}</p>}
-                  <p><strong>Address:</strong> {state.details.address}</p>
-                  <p><strong>Head of School:</strong> {state.details.headName}</p>
-                  <p><strong>Contact Person:</strong> {state.details.contactPerson} ({state.details.phone})</p>
-                  <p><strong>Estimated Students:</strong> {state.details.studentCount}</p>
-                  <p><strong>Reason for Joining:</strong> {state.details.reasonForJoining}</p>
-                  {state.details.programTitle && (
-                    <p><strong>Program Selected:</strong> {state.details.programTitle} (Pending Admin Acceptance)</p>
-                  )}
-                </div>
-              )}
-              {state.credentials && (
-                <div className="rounded-lg border border-emerald-300 bg-white p-3 text-xs space-y-1">
-                  <p className="font-bold text-slate-900">School Portal Login Credentials (save these!):</p>
+                  <p className="font-bold text-slate-900">Submitted Registration Summary (Status: Pending):</p>
+                  <p><strong>School:</strong> {state.details.name} {state.details.nameAr ? `(${state.details.nameAr})` : ''}</p>
+                  <p><strong>Type:</strong> {state.details.schoolType} · <strong>Year:</strong> {state.details.establishedYear || '—'}</p>
+                  <p><strong>Location:</strong> {state.details.address}, {state.details.area}, {state.details.lga}</p>
+                  <p><strong>Teachers / Students:</strong> {state.details.teachersCount} teachers · {state.details.studentCount} students</p>
+                  <p><strong>Head of School:</strong> {state.details.headName} · <strong>Contact:</strong> {state.details.contactPerson}</p>
                   <p>
-                    <span className="text-slate-500">Email / Gmail:</span>{' '}
-                    <span className="font-mono font-semibold text-slate-900">{state.credentials.email}</span>
-                  </p>
-                  <p>
-                    <span className="text-slate-500">Password:</span>{' '}
-                    <span className="font-mono font-semibold text-slate-900">{state.credentials.password}</span>
-                  </p>
-                  <p className="text-amber-800 pt-1">
-                    Note: You can sign in at /login under the School tab once Admin approves your registration.
+                    <strong>Total:</strong> ₦{state.details.totalFee.toLocaleString()} ·{' '}
+                    <strong>Paid:</strong> ₦{state.details.amountPaid.toLocaleString()} ·{' '}
+                    <strong>Balance:</strong> ₦{state.details.balance.toLocaleString()}
                   </p>
                 </div>
               )}
             </div>
           )}
+
           {state.error && (
-            <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-700">
+            <div className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-700">
               {state.error}
             </div>
           )}
 
-          <form action={dispatch} className="mt-6 space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label htmlFor="name" className="block text-sm font-medium text-slate-700">
-                  School Name *
-                </label>
-                <input id="name" name="name" required className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm" />
-              </div>
-              <div>
-                <label htmlFor="logo" className="block text-sm font-medium text-slate-700">
-                  School Logo / Badge (JPEG/PNG, max 2MB)
-                </label>
-                <input
-                  id="logo"
-                  name="logo"
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  className="mt-1 block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-emerald-50 file:px-3 file:py-1.5 file:font-semibold file:text-[var(--brand-green)]"
-                />
-              </div>
-            </div>
+          <form action={dispatch} className="space-y-6">
+            {/* Section 1: School Details */}
+            <fieldset className="space-y-4 rounded-xl border border-slate-200 p-4">
+              <legend className="px-2 text-sm font-bold text-[var(--brand-green)]">1. School Details</legend>
 
-            <div className="grid gap-4 sm:grid-cols-3">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="name" className="block text-xs font-semibold text-slate-700">School Name *</label>
+                  <input id="name" name="name" required className="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label htmlFor="name_ar" className="block text-xs font-semibold text-slate-700">Arabic Name (Optional)</label>
+                  <input id="name_ar" name="name_ar" dir="rtl" className="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div>
+                  <label htmlFor="school_type" className="block text-xs font-semibold text-slate-700">School Type *</label>
+                  <select id="school_type" name="school_type" required className="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+                    <option value="">Select...</option>
+                    <option value="Islamiyya">Islamiyya</option>
+                    <option value="Tahfiz">Tahfiz</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="established_year" className="block text-xs font-semibold text-slate-700">Year Established</label>
+                  <input id="established_year" name="established_year" type="number" min={1900} max={2030} placeholder="e.g. 2015" className="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label htmlFor="logo" className="block text-xs font-semibold text-slate-700">School Logo (Image)</label>
+                  <input id="logo" name="logo" type="file" accept="image/jpeg,image/png,image/webp" className="mt-1 block w-full text-xs" />
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div className="sm:col-span-1">
+                  <label htmlFor="address" className="block text-xs font-semibold text-slate-700">Address *</label>
+                  <input id="address" name="address" required className="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label htmlFor="area" className="block text-xs font-semibold text-slate-700">Area *</label>
+                  <input id="area" name="area" required className="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label htmlFor="lga" className="block text-xs font-semibold text-slate-700">LGA *</label>
+                  <input id="lga" name="lga" required className="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-4">
+                <div>
+                  <label htmlFor="phone" className="block text-xs font-semibold text-slate-700">School Phone *</label>
+                  <input id="phone" name="phone" required className="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label htmlFor="email" className="block text-xs font-semibold text-slate-700">School Email *</label>
+                  <input id="email" name="email" type="email" required className="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label htmlFor="teachers_count" className="block text-xs font-semibold text-slate-700">No. of Teachers *</label>
+                  <input id="teachers_count" name="teachers_count" type="number" min={0} required className="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label htmlFor="student_count_estimate" className="block text-xs font-semibold text-slate-700">No. of Students *</label>
+                  <input
+                    id="student_count_estimate"
+                    name="student_count_estimate"
+                    type="number"
+                    min={0}
+                    required
+                    value={studentCount}
+                    onChange={(e) => setStudentCount(Number(e.target.value) || 0)}
+                    className="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+            </fieldset>
+
+            {/* Section 2: Head of School & Contact Person */}
+            <fieldset className="space-y-4 rounded-xl border border-slate-200 p-4">
+              <legend className="px-2 text-sm font-bold text-[var(--brand-green)]">2. Head of School &amp; Contact Person</legend>
+
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div>
+                  <label htmlFor="head_name" className="block text-xs font-semibold text-slate-700">Head of School Name *</label>
+                  <input id="head_name" name="head_name" required className="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label htmlFor="head_phone" className="block text-xs font-semibold text-slate-700">Head Phone *</label>
+                  <input id="head_phone" name="head_phone" required className="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label htmlFor="head_email" className="block text-xs font-semibold text-slate-700">Head Email *</label>
+                  <input id="head_email" name="head_email" type="email" required className="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div>
+                  <label htmlFor="contact_person" className="block text-xs font-semibold text-slate-700">Contact Person Name *</label>
+                  <input id="contact_person" name="contact_person" required className="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label htmlFor="contact_position" className="block text-xs font-semibold text-slate-700">Position *</label>
+                  <input id="contact_position" name="contact_position" required className="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label htmlFor="contact_phone" className="block text-xs font-semibold text-slate-700">Contact Phone *</label>
+                  <input id="contact_phone" name="contact_phone" required className="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="contact_whatsapp" className="block text-xs font-semibold text-slate-700">WhatsApp Number</label>
+                  <input id="contact_whatsapp" name="contact_whatsapp" className="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label htmlFor="contact_email" className="block text-xs font-semibold text-slate-700">Contact Email *</label>
+                  <input id="contact_email" name="contact_email" type="email" required className="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                </div>
+              </div>
+            </fieldset>
+
+            {/* Section 3: Registration, Payment & Rules Agreement */}
+            <fieldset className="space-y-4 rounded-xl border border-slate-200 p-4">
+              <legend className="px-2 text-sm font-bold text-[var(--brand-green)]">3. Registration &amp; Payment</legend>
+
+              <BankAccountCard compact />
+
+              <div className="rounded-xl bg-slate-50 p-3 text-xs space-y-1">
+                <p><strong>Program Fee:</strong> ₦{programFeeDefault.toLocaleString()} per school for each program</p>
+                <p><strong>Student Fee:</strong> ₦{studentFeeDefault.toLocaleString()} for each registered student</p>
+                <p className="pt-1 text-sm font-bold text-slate-900">
+                  Total: ₦{total.toLocaleString()} · Paid: ₦{amountPaid.toLocaleString()} · Balance: ₦{balance.toLocaleString()}
+                </p>
+              </div>
+
               <div>
-                <label htmlFor="school_type" className="block text-sm font-medium text-slate-700">
-                  School Category
+                <label htmlFor="program_id" className="block text-xs font-semibold text-slate-700">
+                  Program to Join (Optional — ₦{programFeeDefault.toLocaleString()})
                 </label>
-                <select id="school_type" name="school_type" className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm bg-white">
-                  <option value="">Select...</option>
-                  <option value="Islamiyya">Islamiyya</option>
-                  <option value="Tahfiz">Tahfiz</option>
-                  <option value="Nursery & Primary">Nursery &amp; Primary</option>
-                  <option value="Secondary">Secondary</option>
-                  <option value="Combined">Combined</option>
+                <select
+                  id="program_id"
+                  name="program_id"
+                  value={selectedProgramId}
+                  onChange={(e) => setSelectedProgramId(e.target.value)}
+                  className="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white"
+                >
+                  <option value="">None yet (join later after approval)</option>
+                  {programs.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.title_en} ({p.program_type.replace('_', ' ')})
+                    </option>
+                  ))}
                 </select>
               </div>
-              <div>
-                <label htmlFor="school_number" className="block text-sm font-medium text-slate-700">
-                  School Number / Reg Code
-                </label>
-                <input id="school_number" name="school_number" className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm" />
-              </div>
-              <div>
-                <label htmlFor="established_date" className="block text-sm font-medium text-slate-700">
-                  Date Established
-                </label>
-                <input id="established_date" name="established_date" type="date" className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm" />
-              </div>
-            </div>
 
-            <div>
-              <label htmlFor="address" className="block text-sm font-medium text-slate-700">
-                School Address *
-              </label>
-              <input id="address" name="address" required className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm" />
-            </div>
+              <div className="grid gap-4 sm:grid-cols-4">
+                <div>
+                  <label htmlFor="payment_method" className="block text-xs font-semibold text-slate-700">Payment Method</label>
+                  <select id="payment_method" name="payment_method" className="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+                    <option value="bank_transfer">Bank Transfer</option>
+                    <option value="cash">Cash</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="payment_date" className="block text-xs font-semibold text-slate-700">Payment Date</label>
+                  <input id="payment_date" name="payment_date" type="date" className="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                </div>
+                <div>
+                  <label htmlFor="payment_amount" className="block text-xs font-semibold text-slate-700">Amount Paid (₦)</label>
+                  <input
+                    id="payment_amount"
+                    name="payment_amount"
+                    type="number"
+                    min={0}
+                    value={amountPaid}
+                    onChange={(e) => setAmountPaid(Number(e.target.value) || 0)}
+                    className="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="receipt_file" className="block text-xs font-semibold text-slate-700">Receipt Upload</label>
+                  <input id="receipt_file" name="receipt_file" type="file" accept="image/*,.pdf" className="mt-1 block w-full text-xs" />
+                </div>
+              </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label htmlFor="head_name" className="block text-sm font-medium text-slate-700">
-                  Head of School *
+              <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3 space-y-2.5">
+                <label className="flex items-start gap-2 text-xs font-semibold text-slate-800">
+                  <input type="checkbox" name="rules_agreed" required className="mt-0.5" />
+                  <span>
+                    We agree to follow the KYCQRDC committee&apos;s rules and Bye-Law.
+                  </span>
                 </label>
-                <input id="head_name" name="head_name" required className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm" />
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor="representative_name" className="block text-xs font-semibold text-slate-700">Representative Name *</label>
+                    <input id="representative_name" name="representative_name" required className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm" />
+                  </div>
+                  <div>
+                    <label htmlFor="agreement_date" className="block text-xs font-semibold text-slate-700">Agreement Date *</label>
+                    <input id="agreement_date" name="agreement_date" type="date" required className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm" />
+                  </div>
+                </div>
               </div>
-              <div>
-                <label htmlFor="contact_person" className="block text-sm font-medium text-slate-700">
-                  Contact Person *
-                </label>
-                <input id="contact_person" name="contact_person" required className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm" />
-              </div>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-3">
-              <div>
-                <label htmlFor="phone" className="block text-sm font-medium text-slate-700">
-                  Phone Number *
-                </label>
-                <input id="phone" name="phone" required className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm" />
-              </div>
-              <div>
-                <label htmlFor="email" className="block text-sm font-medium text-slate-700">
-                  Email / Gmail *
-                </label>
-                <input id="email" name="email" type="email" required className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm" />
-              </div>
-              <div>
-                <label htmlFor="student_count_estimate" className="block text-sm font-medium text-slate-700">
-                  Number of Students *
-                </label>
-                <input id="student_count_estimate" name="student_count_estimate" type="number" min={1} required className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm" />
-              </div>
-            </div>
-
-            <div>
-              <label htmlFor="reason_for_joining" className="block text-sm font-medium text-slate-700">
-                Reason for Joining KYCQRDC / About Your School *
-              </label>
-              <textarea
-                id="reason_for_joining"
-                name="reason_for_joining"
-                rows={3}
-                required
-                className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
-              />
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between">
-                <label htmlFor="password" className="block text-sm font-medium text-slate-700">
-                  Create a Strong Password *
-                </label>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPassword(makeStrongPassword());
-                    setShowPassword(true);
-                  }}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--brand-green)] hover:underline"
-                >
-                  <Sparkles className="h-3.5 w-3.5" />
-                  <span>Generate Strong Password</span>
-                </button>
-              </div>
-              <div className="relative mt-1">
-                <input
-                  id="password"
-                  name="password"
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  minLength={8}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Min 8 chars: Uppercase, lowercase, number & symbol"
-                  className="block w-full rounded-xl border border-slate-300 px-3.5 py-2 pr-10 text-sm font-mono"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-700"
-                  aria-label="Toggle password visibility"
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-            </div>
-
-            <div>
-              <label htmlFor="program_id" className="block text-sm font-medium text-slate-700">
-                Register a Program to Attend
-              </label>
-              <select
-                id="program_id"
-                name="program_id"
-                className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm bg-white"
-              >
-                <option value="">Select a program (optional)...</option>
-                {programs.map((p) => {
-                  const discounted = Number(p.base_fee) * (1 - Number(p.school_discount_pct) / 100);
-                  return (
-                    <option key={p.id} value={p.id}>
-                      {p.title_en} ({p.program_type.replace('_', ' ')}) — ₦{discounted.toLocaleString()} after {p.school_discount_pct}% discount
-                    </option>
-                  );
-                })}
-              </select>
-            </div>
+            </fieldset>
 
             <button
               type="submit"
               disabled={pending}
               className="w-full rounded-xl bg-[var(--brand-green)] px-5 py-3 text-sm font-semibold text-white hover:bg-[var(--brand-green-dark)] disabled:opacity-60"
             >
-              {pending ? 'Submitting...' : 'Submit School Registration'}
+              {pending ? 'Submitting School Registration...' : 'Submit School Registration'}
             </button>
           </form>
         </div>

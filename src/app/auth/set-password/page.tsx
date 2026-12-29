@@ -2,13 +2,15 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { KeyRound } from 'lucide-react';
+import { KeyRound, Eye, EyeOff } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 
 export default function SetPasswordPage() {
   const router = useRouter();
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [showPw, setShowPw] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
 
@@ -33,7 +35,7 @@ export default function SetPasswordPage() {
     }
 
     setDone(true);
-    setTimeout(() => router.push('/member'), 1500);
+    setTimeout(() => router.push('/login'), 1500);
   }
 
   return (
@@ -45,7 +47,7 @@ export default function SetPasswordPage() {
         </div>
         {done ? (
           <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
-            Password set successfully! Redirecting to your Member Portal...
+            Password set successfully! Redirecting to Sign In...
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="mt-5 space-y-4">
@@ -58,29 +60,49 @@ export default function SetPasswordPage() {
               <label htmlFor="pw" className="block text-sm font-medium text-slate-700">
                 New Password
               </label>
-              <input
-                id="pw"
-                type="password"
-                required
-                minLength={8}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
-              />
+              <div className="relative mt-1">
+                <input
+                  id="pw"
+                  type={showPw ? 'text' : 'password'}
+                  required
+                  minLength={8}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="block w-full rounded-xl border border-slate-300 px-3.5 py-2 pr-10 text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPw((p) => !p)}
+                  className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-700"
+                  aria-label={showPw ? 'Hide password' : 'Show password'}
+                >
+                  {showPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
             </div>
             <div>
               <label htmlFor="pw2" className="block text-sm font-medium text-slate-700">
                 Confirm Password
               </label>
-              <input
-                id="pw2"
-                type="password"
-                required
-                minLength={8}
-                value={confirm}
-                onChange={(e) => setConfirm(e.target.value)}
-                className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
-              />
+              <div className="relative mt-1">
+                <input
+                  id="pw2"
+                  type={showConfirm ? 'text' : 'password'}
+                  required
+                  minLength={8}
+                  value={confirm}
+                  onChange={(e) => setConfirm(e.target.value)}
+                  className="block w-full rounded-xl border border-slate-300 px-3.5 py-2 pr-10 text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirm((p) => !p)}
+                  className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-700"
+                  aria-label={showConfirm ? 'Hide confirm password' : 'Show confirm password'}
+                >
+                  {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
             </div>
             <button
               type="submit"

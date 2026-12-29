@@ -57,6 +57,10 @@ export async function proxy(request: NextRequest) {
       return NextResponse.redirect(new URL('/login?error=unauthorized', request.url));
     }
 
+    if (pathname.startsWith('/member') && profile.role_type === 'executive') {
+      return NextResponse.redirect(new URL('/executive', request.url));
+    }
+
     if (pathname.startsWith('/executive')) {
       if (profile.role_type !== 'super_admin') {
         const { data: profRow } = await supabase

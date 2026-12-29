@@ -181,18 +181,32 @@ async function AdminProgramsContent() {
               {(pendingSchools ?? []).map((s) => (
                 <div key={s.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs space-y-2">
                   <p className="font-bold text-slate-900">
-                    {s.name} {s.school_type ? `(${s.school_type})` : ''}
+                    {s.name} {s.name_ar ? `(${s.name_ar})` : ''} {s.school_type ? `· ${s.school_type}` : ''}
                   </p>
                   <p className="text-slate-600">
-                    Head: {s.head_name} · Contact: {s.contact_person} ({s.phone}) · {s.email}
+                    Address: {s.address}{s.area ? `, ${s.area}` : ''}{s.lga ? `, ${s.lga}` : ''} · Teachers: {s.teachers_count ?? 0} · Students: {s.student_count_estimate}
                   </p>
                   <p className="text-slate-600">
-                    Address: {s.address} · Students: {s.student_count_estimate}
-                    {s.school_number ? ` · Reg No: ${s.school_number}` : ''}
-                    {s.established_date ? ` · Est: ${s.established_date}` : ''}
+                    Head: {s.head_name} ({s.head_phone ?? s.phone}, {s.head_email ?? s.email})
                   </p>
-                  {s.reason_for_joining && (
-                    <p className="text-slate-700 italic">&ldquo;{s.reason_for_joining}&rdquo;</p>
+                  <p className="text-slate-600">
+                    Contact: {s.contact_person} {s.contact_position ? `(${s.contact_position})` : ''} · {s.phone} · WhatsApp: {s.contact_whatsapp ?? '—'} · {s.contact_email ?? s.email}
+                  </p>
+                  <p className="text-slate-700 font-semibold">
+                    Payment: ₦{Number(s.payment_amount ?? 0).toLocaleString()} via {s.payment_method ?? '—'} ({s.payment_date ?? '—'})
+                    {s.payment_receipt_url && (
+                      <>
+                        {' · '}
+                        <a href={s.payment_receipt_url} target="_blank" rel="noreferrer" className="text-[var(--brand-green)] underline">
+                          View Receipt
+                        </a>
+                      </>
+                    )}
+                  </p>
+                  {s.rules_agreed && (
+                    <p className="text-emerald-800">
+                      Rules Agreed by {s.representative_name} on {s.agreement_date}
+                    </p>
                   )}
                   <div className="flex flex-wrap gap-2">
                     <form action={decideSchoolAction}>

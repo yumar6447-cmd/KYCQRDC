@@ -54,6 +54,9 @@ export async function decideSchoolAction(formData: FormData) {
     }
 
     if (userId) {
+      const { data: schoolCodeData } = await admin.rpc('generate_school_code');
+      const schoolCode = String(schoolCodeData ?? `KYCQRDC/SCH/${Date.now().toString().slice(-3)}`);
+
       const { data: prof } = await admin
         .from('profiles')
         .upsert(
@@ -76,11 +79,27 @@ export async function decideSchoolAction(formData: FormData) {
         .update({
           user_id: userId,
           profile_id: prof?.id ?? null,
+          school_code: school.school_code ?? schoolCode,
           status: 'approved',
           reviewed_by: ctx.profile.id,
           reviewed_at: new Date().toISOString(),
         })
         .eq('id', schoolId);
+
+      // Record verified initial registration payment if provided
+      if (Number(school.payment_amount ?? 0) > 0) {
+        await admin.from('payments').insert({
+          payer_type: 'school',
+          school_id: schoolId,
+          amount: Number(school.payment_amount),
+          method: school.payment_method === 'cash' ? 'cash' : 'bank_transfer',
+          reference: `REG-${schoolCode}`,
+          receiving_officer_id: ctx.profile.id,
+          receipt_no: `SCHREG-${Date.now().toString(36).toUpperCase()}`,
+          receipt_url: school.payment_receipt_url ?? null,
+          status: 'recorded',
+        });
+      }
 
       const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000';
       const { data: linkData } = await admin.auth.admin.generateLink({
@@ -93,7 +112,7 @@ export async function decideSchoolAction(formData: FormData) {
       await sendEmail({
         to: school.email,
         subject: 'KYCQRDC School Registration Approved!',
-        html: `<p>Assalamu Alaikum,</p><p><strong>${school.name}</strong> has been approved! Set your school portal password here: <a href="${setupLink}">Set Password</a>.</p><p>Registration Fee: ₦5,000 · Annual Fee: ₦2,000 · Program Discount: 30%.</p>`,
+        html: `<p>Assalamu Alaikum,</p><p><strong>${school.name}</strong> has been approved!</p><p><strong>School ID:</strong> ${school.school_code ?? schoolCode}<br/><strong>Username:</strong> ${school.school_code ?? schoolCode} or ${school.email}</p><p>Create your password using this secure link: <a href="${setupLink}">Create Your Password</a></p>`,
       });
     }
   } else {

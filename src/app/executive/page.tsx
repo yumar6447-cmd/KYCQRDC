@@ -5,6 +5,7 @@ import { AlertTriangle, ClipboardList, FileText } from 'lucide-react';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { PortalShell } from '@/components/PortalShell';
+import { BankAccountCard } from '@/components/BankAccountCard';
 import { saveExecutiveReportAction, updateTaskStatusAction } from './actions';
 
 async function ExecutiveContent() {
@@ -17,30 +18,42 @@ async function ExecutiveContent() {
 
   const { data: profile } = await supabase
     .from('profiles')
-    .select('id, full_name, role_type')
+    .select('id, full_name, membership_no, role_type')
     .eq('user_id', user.id)
     .maybeSingle();
 
   if (!profile) redirect('/login');
 
   const db = createAdminClient() ?? supabase;
-  const [{ data: tenures }, { data: tasks }, { data: reports }] = await Promise.all([
-    db
-      .from('office_tenures')
-      .select('*, roles_and_offices ( id, slug, name_en, duties_en )')
-      .eq('profile_id', profile.id)
-      .eq('is_active', true),
-    db
-      .from('tasks')
-      .select('*')
-      .eq('assigned_to_profile_id', profile.id)
-      .order('due_date', { ascending: true }),
-    db
-      .from('executive_reports')
-      .select('*, roles_and_offices ( name_en )')
-      .eq('author_id', profile.id)
-      .order('created_at', { ascending: false }),
-  ]);
+  const [{ data: tenures }, { data: tasks }, { data: reports }, { data: summaryRows }, { data: invoices }, { data: payments }] =
+    await Promise.all([
+      db
+        .from('office_tenures')
+        .select('*, roles_and_offices ( id, slug, name_en, duties_en )')
+        .eq('profile_id', profile.id)
+        .eq('is_active', true),
+      db
+        .from('tasks')
+        .select('*')
+        .eq('assigned_to_profile_id', profile.id)
+        .order('due_date', { ascending: true }),
+      db
+        .from('executive_reports')
+        .select('*, roles_and_offices ( name_en )')
+        .eq('author_id', profile.id)
+        .order('created_at', { ascending: false }),
+      db.rpc('get_committee_financial_summary'),
+      db
+        .from('invoices_and_charges')
+        .select('id, description, amount, net_amount, due_date, status')
+        .eq('member_profile_id', profile.id)
+        .order('created_at', { ascending: false })
+        .limit(5),
+      db
+        .from('payments')
+        .select('amount, status')
+        .eq('member_profile_id', profile.id),
+    ]);
 
   if (profile.role_type !== 'super_admin' && (!tenures || tenures.length === 0)) {
     redirect('/member');
@@ -56,8 +69,26 @@ async function ExecutiveContent() {
     (t) => (t.roles_and_offices as { slug?: string } | null)?.slug === 'president'
   );
 
+  const summary = (summaryRows?.[0] as { total_income?: number; total_spent?: number; current_balance?: number } | undefined) ?? {
+    total_income: 0,
+    total_spent: 0,
+    current_balance: 0,
+  };
+
+  const totalCharged = (invoices ?? [])
+    .filter((i) => !['waived', 'reversed'].includes(i.status))
+    .reduce((acc, i) => acc + Number(i.net_amount ?? i.amount), 0);
+  const totalPaid = (payments ?? [])
+    .filter((p) => p.status === 'recorded')
+    .reduce((acc, p) => acc + Number(p.amount), 0);
+  const ownBalance = Math.max(totalCharged - totalPaid, 0);
+
   return (
-    <PortalShell title="Executive Portal" roleBadge="Executive" userName={profile.full_name}>
+    <PortalShell
+      title="Executive Portal"
+      roleBadge={profile.membership_no ? `Executive · ${profile.membership_no}` : 'Executive'}
+      userName={profile.full_name}
+    >
       <div className="space-y-6">
         {expiringTenures.length > 0 && (
           <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
@@ -76,7 +107,7 @@ async function ExecutiveContent() {
           {(tenures ?? []).map((t) => {
             const office = t.roles_and_offices as { id: string; name_en: string; duties_en: string } | null;
             return (
-              <div key={t.id} className="rounded-2xl border border-slate-200 bg-white p-5">
+              <div key={t.id} className="rounded-2xl border border-emerald-200 bg-white p-5">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="font-bold text-slate-900">{office?.name_en ?? 'Executive Office'}</h2>
                   <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-[var(--brand-green)]">
@@ -90,25 +121,83 @@ async function ExecutiveContent() {
               </div>
             );
           })}
-          {(tenures ?? []).length === 0 && (
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-600 md:col-span-2">
-              No active office tenure assigned yet. Super Admin can assign your office in Admin → Executives.
-            </div>
-          )}
         </div>
 
-        <div className="flex flex-wrap gap-3">
-          <Link
-            href="/executive/profile"
-            className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-white px-4 py-2 text-xs font-semibold text-[var(--brand-green)] hover:bg-emerald-50"
-          >
-            <span>My Profile →</span>
+        {/* Committee Financial Summary & Personal Contributions */}
+        <section className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="rounded-2xl border border-slate-200 bg-white p-5">
+              <p className="text-xs text-slate-500">Committee Income</p>
+              <p className="mt-1 text-xl font-bold text-[var(--brand-green)]">
+                ₦{Number(summary.total_income ?? 0).toLocaleString()}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-5">
+              <p className="text-xs text-slate-500">Committee Spent</p>
+              <p className="mt-1 text-xl font-bold text-[var(--brand-red)]">
+                ₦{Number(summary.total_spent ?? 0).toLocaleString()}
+              </p>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-white p-5">
+              <p className="text-xs text-slate-500">Committee Balance</p>
+              <p className="mt-1 text-xl font-bold text-[var(--brand-navy)]">
+                ₦{Number(summary.current_balance ?? 0).toLocaleString()}
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <p className="text-[11px] font-semibold uppercase text-slate-500">Total Contribution Amount</p>
+                <p className="mt-1 text-lg font-bold text-slate-900">₦{totalCharged.toLocaleString()}</p>
+              </div>
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3">
+                <p className="text-[11px] font-semibold uppercase text-slate-500">Total Contributed Amount</p>
+                <p className="mt-1 text-lg font-bold text-[var(--brand-green)]">₦{totalPaid.toLocaleString()}</p>
+              </div>
+              <div className="rounded-xl border border-red-200 bg-red-50/40 p-3">
+                <p className="text-[11px] font-semibold uppercase text-slate-500">Balance to Contribute</p>
+                <p className="mt-1 text-lg font-bold text-[var(--brand-red)]">₦{ownBalance.toLocaleString()}</p>
+              </div>
+            </div>
+            <BankAccountCard compact />
+          </div>
+        </section>
+
+        {/* Full Executive + Member Features Navigation */}
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <Link href="/executive/profile" className="rounded-2xl border border-emerald-200 bg-white p-4 hover:border-[var(--brand-green)]">
+            <p className="text-sm font-bold text-[var(--brand-green)]">Profile &amp; ID Card →</p>
+            <p className="text-xs text-slate-600 mt-0.5">Edit picture, details &amp; password</p>
           </Link>
-          <Link
-            href="/executive/certificates"
-            className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-white px-4 py-2 text-xs font-semibold text-[var(--brand-green)] hover:bg-emerald-50"
-          >
-            <span>Student Certificates →</span>
+          <Link href="/executive/accounts" className="rounded-2xl border border-emerald-200 bg-white p-4 hover:border-[var(--brand-green)]">
+            <p className="text-sm font-bold text-[var(--brand-green)]">Payments, Fines &amp; Balance →</p>
+            <p className="text-xs text-slate-600 mt-0.5">Dues, receipts &amp; history</p>
+          </Link>
+          <Link href="/executive/meetings" className="rounded-2xl border border-emerald-200 bg-white p-4 hover:border-[var(--brand-green)]">
+            <p className="text-sm font-bold text-[var(--brand-green)]">Meetings &amp; Attendance →</p>
+            <p className="text-xs text-slate-600 mt-0.5">Agendas, minutes &amp; LiveKit</p>
+          </Link>
+          <Link href="/executive/requests" className="rounded-2xl border border-emerald-200 bg-white p-4 hover:border-[var(--brand-green)]">
+            <p className="text-sm font-bold text-[var(--brand-green)]">Requests →</p>
+            <p className="text-xs text-slate-600 mt-0.5">Submit &amp; track requests</p>
+          </Link>
+          <Link href="/executive/qa" className="rounded-2xl border border-emerald-200 bg-white p-4 hover:border-[var(--brand-green)]">
+            <p className="text-sm font-bold text-[var(--brand-green)]">Q&amp;A Board →</p>
+            <p className="text-xs text-slate-600 mt-0.5">Moderated discussions</p>
+          </Link>
+          <Link href="/executive/voting" className="rounded-2xl border border-emerald-200 bg-white p-4 hover:border-[var(--brand-green)]">
+            <p className="text-sm font-bold text-[var(--brand-green)]">Voting &amp; Amendments →</p>
+            <p className="text-xs text-slate-600 mt-0.5">Secret ballot elections</p>
+          </Link>
+          <Link href="/executive/discipline" className="rounded-2xl border border-emerald-200 bg-white p-4 hover:border-[var(--brand-green)]">
+            <p className="text-sm font-bold text-[var(--brand-green)]">Discipline &amp; History →</p>
+            <p className="text-xs text-slate-600 mt-0.5">View record &amp; appeals</p>
+          </Link>
+          <Link href="/executive/certificates" className="rounded-2xl border border-emerald-200 bg-white p-4 hover:border-[var(--brand-green)]">
+            <p className="text-sm font-bold text-[var(--brand-green)]">Student Certificates →</p>
+            <p className="text-xs text-slate-600 mt-0.5">Issue online JPG / physical</p>
           </Link>
         </div>
 
@@ -201,7 +290,7 @@ async function ExecutiveContent() {
                 {isPresident && (
                   <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
                     <input type="checkbox" name="is_annual_report" />
-                    <span>Annual Report (shared with all members upon submission)</span>
+                    <span>Annual Report (shared with all members after Admin approval)</span>
                   </label>
                 )}
                 <div className="flex gap-2">

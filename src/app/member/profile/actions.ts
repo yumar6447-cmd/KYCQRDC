@@ -50,6 +50,7 @@ export async function updateProfileAction(
   const dob = String(formData.get('dob') ?? '').trim();
   const address = String(formData.get('address') ?? '').trim();
   const newPassword = String(formData.get('new_password') ?? '');
+  const confirmPassword = String(formData.get('confirm_password') ?? '');
   const photoFile = formData.get('photo') as File | null;
 
   if (!fullName || !email) {
@@ -65,6 +66,9 @@ export async function updateProfileAction(
   }
 
   if (newPassword) {
+    if (newPassword !== confirmPassword) {
+      return { error: 'New password and confirm password do not match.' };
+    }
     const pwErr = validateStrongPassword(newPassword);
     if (pwErr) return { error: pwErr };
   }
@@ -119,10 +123,7 @@ export async function updateProfileAction(
     const writeClient = admin ?? supabase;
     await writeClient
       .from('profiles')
-      .update({
-        ...proposedData,
-        ...(newPassword ? { admin_visible_password: newPassword } : {}),
-      })
+      .update(proposedData)
       .eq('id', existing.id);
 
     revalidatePath('/member/profile');

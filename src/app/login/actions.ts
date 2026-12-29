@@ -33,12 +33,31 @@ export async function signInAction(
   _prevState: LoginState,
   formData: FormData
 ): Promise<LoginState> {
-  const email = String(formData.get('email') ?? '').trim().toLowerCase();
+  const rawIdentifier = String(formData.get('email') ?? '').trim();
   const password = String(formData.get('password') ?? '');
   const selectedRole = String(formData.get('role') ?? 'member') as PortalRole;
 
-  if (!email || !password) {
-    return { error: 'Email and password are required.' };
+  if (!rawIdentifier || !password) {
+    return { error: 'Email / ID and password are required.' };
+  }
+
+  let email = rawIdentifier.toLowerCase();
+  const adminClientForLookup = createAdminClient();
+  if (selectedRole === 'school' && !rawIdentifier.includes('@')) {
+    if (adminClientForLookup) {
+      const { data: sch } = await adminClientForLookup
+        .from('schools')
+        .select('email, status')
+        .ilike('school_code', rawIdentifier)
+        .maybeSingle();
+      if (!sch) {
+        return { error: 'School ID not found. Please check your School ID or email.' };
+      }
+      if (sch.status !== 'approved') {
+        return { error: `Your school registration is currently ${sch.status}. Only approved schools can sign in.` };
+      }
+      email = sch.email.toLowerCase();
+    }
   }
 
   const hdrs = await headers();
@@ -145,14 +164,33 @@ export async function signInAction(
     }
   }
 
-  if (selectedRole === 'school' && !['school', 'super_admin'].includes(profile.role_type)) {
-    await supabase.auth.signOut();
-    return { error: 'This account is not registered as a School.' };
+  if (selectedRole === 'school') {
+    if (!['school', 'super_admin'].includes(profile.role_type)) {
+      await supabase.auth.signOut();
+      return { error: 'This account is not registered as a School.' };
+    }
+    if (profile.role_type === 'school' && admin) {
+      const { data: schRow } = await admin
+        .from('schools')
+        .select('status')
+        .eq('user_id', data.user.id)
+        .maybeSingle();
+      if (!schRow || schRow.status !== 'approved') {
+        await supabase.auth.signOut();
+        return { error: 'Only approved schools can log in. Your registration is still pending or rejected.' };
+      }
+    }
   }
 
-  if (selectedRole === 'member' && profile.role_type === 'school') {
-    await supabase.auth.signOut();
-    return { error: 'School accounts must sign in using the School tab.' };
+  if (selectedRole === 'member') {
+    if (profile.role_type === 'school') {
+      await supabase.auth.signOut();
+      return { error: 'School accounts must sign in using the School tab.' };
+    }
+    if (profile.role_type === 'executive') {
+      await supabase.auth.signOut();
+      return { error: 'You are an Executive officer. Please sign in using the Executive tab.' };
+    }
   }
 
   await recordLoginAttempt(email, true, ip);

@@ -86,7 +86,11 @@ async function SchoolContent() {
   const amountToBalance = Math.max(totalToPay - amountPaid, 0);
 
   return (
-    <PortalShell title={school.name} roleBadge={`School · ${school.status}`} userName={school.contact_person}>
+    <PortalShell
+      title={school.name}
+      roleBadge={school.school_code ? `${school.school_code} · ${school.status}` : `School · ${school.status}`}
+      userName={school.contact_person}
+    >
       <div className="space-y-6">
         {/* Financial & Discount Summary */}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -256,7 +260,10 @@ async function SchoolContent() {
                 <input name="phone" required defaultValue={school.phone} placeholder="Phone" className="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
                 <input name="email" type="email" required defaultValue={school.email} placeholder="Email" className="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
               </div>
-              <input name="new_password" type="password" placeholder="New Strong Password (optional)" className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+              <div className="grid grid-cols-2 gap-2">
+                <input name="new_password" type="password" placeholder="New Strong Password (optional)" className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                <input name="confirm_password" type="password" placeholder="Confirm New Password" className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+              </div>
               <button type="submit" className="rounded-xl bg-[var(--brand-navy)] px-4 py-2 text-xs font-semibold text-white">
                 Save School Profile
               </button>
