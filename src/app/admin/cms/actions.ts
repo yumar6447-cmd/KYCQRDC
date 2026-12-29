@@ -197,3 +197,147 @@ export async function updateSiteContentAction(formData: FormData) {
   revalidatePath('/login');
   revalidatePath('/admin/cms');
 }
+
+export async function updateAgreementNoteAction(formData: FormData) {
+  if (!isSupabaseConfigured()) return;
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('id, role_type')
+    .eq('user_id', user.id)
+    .maybeSingle();
+  if (!profile || profile.role_type !== 'super_admin') return;
+
+  const key = String(formData.get('agreement_key') ?? '');
+  const title = String(formData.get('title') ?? '').trim();
+  const body = String(formData.get('body') ?? '').trim();
+  if (!['member_agreement', 'school_agreement'].includes(key) || !title || !body) return;
+
+  const { data: current } = await supabase
+    .from('system_settings')
+    .select('value')
+    .eq('key', key)
+    .maybeSingle();
+  const currentVer = String((current?.value as { version?: string } | undefined)?.version ?? 'v1');
+  const num = Number.parseInt(currentVer.replace(/[^0-9]/g, ''), 10) || 1;
+  const nextVersion = `v${num + 1}`;
+
+  await supabase.from('system_settings').upsert(
+    {
+      key,
+      value: { version: nextVersion, title, body },
+      category: 'rules',
+      description: `${key} (${nextVersion})`,
+      is_public: true,
+      updated_by: profile.id,
+    },
+    { onConflict: 'key' }
+  );
+
+  revalidatePath('/apply');
+  revalidatePath('/school-register');
+  revalidatePath('/admin/cms');
+}
+
+export async function updateRegistrationControlsAction(formData: FormData) {
+  if (!isSupabaseConfigured()) return;
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('id, role_type')
+    .eq('user_id', user.id)
+    .maybeSingle();
+  if (!profile || profile.role_type !== 'super_admin') return;
+
+  const memberOpen = formData.get('member_open') === 'on';
+  const schoolOpen = formData.get('school_open') === 'on';
+  const memberLimitRaw = String(formData.get('member_limit') ?? '').trim();
+  const schoolLimitRaw = String(formData.get('school_limit') ?? '').trim();
+
+  await supabase.from('system_settings').upsert(
+    {
+      key: 'registration_controls',
+      value: {
+        member_open: memberOpen,
+        member_limit: memberLimitRaw ? Math.max(Number(memberLimitRaw), 1) : null,
+        school_open: schoolOpen,
+        school_limit: schoolLimitRaw ? Math.max(Number(schoolLimitRaw), 1) : null,
+      },
+      category: 'rules',
+      description: 'Open/close and maximum capacity limits for Member and School registration',
+      is_public: true,
+      updated_by: profile.id,
+    },
+    { onConflict: 'key' }
+  );
+
+  revalidatePath('/apply');
+  revalidatePath('/school-register');
+  revalidatePath('/admin/cms');
+}
+
+export async function updateHomeListsAction(formData: FormData) {
+  if (!isSupabaseConfigured()) return;
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('id, role_type')
+    .eq('user_id', user.id)
+    .maybeSingle();
+  if (!profile || profile.role_type !== 'super_admin') return;
+
+  const objectivesRaw = String(formData.get('objectives_lines') ?? '');
+  const activitiesRaw = String(formData.get('activities_lines') ?? '');
+
+  const objectives = objectivesRaw
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const activities = activitiesRaw
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  await Promise.all([
+    supabase.from('system_settings').upsert(
+      {
+        key: 'site_objectives',
+        value: { items: objectives },
+        category: 'branding',
+        description: 'Our Core Objectives list on Home page',
+        is_public: true,
+        updated_by: profile.id,
+      },
+      { onConflict: 'key' }
+    ),
+    supabase.from('system_settings').upsert(
+      {
+        key: 'site_activities',
+        value: { items: activities },
+        category: 'branding',
+        description: 'Key Activities & Programs list on Home page',
+        is_public: true,
+        updated_by: profile.id,
+      },
+      { onConflict: 'key' }
+    ),
+  ]);
+
+  revalidatePath('/');
+  revalidatePath('/admin/cms');
+}

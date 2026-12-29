@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { PortalShell } from '@/components/PortalShell';
 import { BankAccountCard } from '@/components/BankAccountCard';
+import { SCHOOL_PORTAL_MENU } from '@/lib/navigation/portal-menus';
 import {
   requestJoinProgramAction,
   registerSingleStudentAction,
@@ -90,6 +91,7 @@ async function SchoolContent() {
       title={school.name}
       roleBadge={school.school_code ? `${school.school_code} · ${school.status}` : `School · ${school.status}`}
       userName={school.contact_person}
+      menuItems={SCHOOL_PORTAL_MENU}
     >
       <div className="space-y-6">
         {/* Financial & Discount Summary */}

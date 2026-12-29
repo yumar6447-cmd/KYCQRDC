@@ -3,7 +3,17 @@ import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { PortalShell } from '@/components/PortalShell';
-import { createNewsPostAction, createMediaAlbumAction, addMediaItemAction, updateSiteContentAction } from './actions';
+import { getAgreementConfig, getRegistrationControls } from '@/lib/registration/controls';
+import { getHomeListOverrides } from '@/lib/data/public';
+import {
+  createNewsPostAction,
+  createMediaAlbumAction,
+  addMediaItemAction,
+  updateSiteContentAction,
+  updateAgreementNoteAction,
+  updateRegistrationControlsAction,
+  updateHomeListsAction,
+} from './actions';
 
 async function CmsContent() {
   if (!isSupabaseConfigured()) redirect('/login');
@@ -21,7 +31,7 @@ async function CmsContent() {
 
   if (!profile || profile.role_type !== 'super_admin') redirect('/login');
 
-  const [{ data: albums }, { data: news }, { data: messages }, { data: siteSettings }] = await Promise.all([
+  const [{ data: albums }, { data: news }, { data: messages }, { data: siteSettings }, regControls, memberAg, schoolAg, homeLists] = await Promise.all([
     supabase.from('media_albums').select('id, title_en, is_published').order('created_at', { ascending: false }),
     supabase.from('news_posts').select('id, title_en, is_published, created_at').order('created_at', { ascending: false }).limit(10),
     supabase.from('contact_messages').select('*').order('created_at', { ascending: false }).limit(10),
@@ -32,6 +42,10 @@ async function CmsContent() {
       'site_login_title',
       'site_login_subtitle',
     ]),
+    getRegistrationControls(),
+    getAgreementConfig('member'),
+    getAgreementConfig('school'),
+    getHomeListOverrides(),
   ]);
 
   const getSiteText = (key: string) =>
@@ -215,6 +229,98 @@ async function CmsContent() {
               Save Website Content
             </button>
           </form>
+        </section>
+
+        {/* Registration Open/Close & Capacity Limits */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
+          <h2 className="text-base font-bold text-slate-900">Registration Open / Close &amp; Capacity Limits</h2>
+          <form action={updateRegistrationControlsAction} className="space-y-4 text-xs">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+              <label className="flex items-center gap-2 font-semibold text-slate-800">
+                <input type="checkbox" name="member_open" defaultChecked={regControls.member_open} />
+                <span>Open New Member Registration</span>
+              </label>
+              <div>
+                <label className="block text-slate-600 mb-1">Max Member Registrations (leave blank for unlimited)</label>
+                <input name="member_limit" type="number" min={1} defaultValue={regControls.member_limit ?? ''} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5" />
+              </div>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+              <label className="flex items-center gap-2 font-semibold text-slate-800">
+                <input type="checkbox" name="school_open" defaultChecked={regControls.school_open} />
+                <span>Open School Registration</span>
+              </label>
+              <div>
+                <label className="block text-slate-600 mb-1">Max School Registrations (leave blank for unlimited)</label>
+                <input name="school_limit" type="number" min={1} defaultValue={regControls.school_limit ?? ''} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5" />
+              </div>
+            </div>
+            <button type="submit" className="rounded-xl bg-[var(--brand-green)] px-4 py-2 font-semibold text-white">
+              Save Registration Controls
+            </button>
+          </form>
+        </section>
+
+        {/* Core Objectives & Key Activities Editor */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
+          <h2 className="text-base font-bold text-slate-900">Edit Our Core Objectives &amp; Key Activities (One per line)</h2>
+          <form action={updateHomeListsAction} className="space-y-3 text-xs">
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Our Core Objectives</label>
+              <textarea
+                name="objectives_lines"
+                rows={4}
+                defaultValue={(homeLists.objectives ?? []).join('\n')}
+                placeholder="Enter one objective per line (leave empty to use default list)..."
+                className="w-full rounded-xl border border-slate-300 px-3 py-2"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Key Activities &amp; Programs</label>
+              <textarea
+                name="activities_lines"
+                rows={4}
+                defaultValue={(homeLists.activities ?? []).join('\n')}
+                placeholder="Enter one activity per line (leave empty to use default list)..."
+                className="w-full rounded-xl border border-slate-300 px-3 py-2"
+              />
+            </div>
+            <button type="submit" className="rounded-xl bg-[var(--brand-green)] px-4 py-2 font-semibold text-white">
+              Save Objectives &amp; Activities
+            </button>
+          </form>
+        </section>
+
+        {/* Agreement Notes Editor (Creates new version without changing old records) */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 lg:col-span-2 space-y-4">
+          <h2 className="text-base font-bold text-slate-900">Edit Member &amp; School Agreement Notes (Auto-Versions on Save)</h2>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <form action={updateAgreementNoteAction} className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2.5 text-xs">
+              <input type="hidden" name="agreement_key" value="member_agreement" />
+              <div className="flex justify-between font-bold text-slate-800">
+                <span>Member Agreement</span>
+                <span className="text-[var(--brand-green)]">Current: {memberAg.version}</span>
+              </div>
+              <input name="title" required defaultValue={memberAg.title} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-semibold" />
+              <textarea name="body" required rows={7} defaultValue={memberAg.body} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2" />
+              <button type="submit" className="rounded-lg bg-slate-900 px-4 py-1.5 font-semibold text-white">
+                Save New Member Agreement Version
+              </button>
+            </form>
+
+            <form action={updateAgreementNoteAction} className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-2.5 text-xs">
+              <input type="hidden" name="agreement_key" value="school_agreement" />
+              <div className="flex justify-between font-bold text-slate-800">
+                <span>School Agreement</span>
+                <span className="text-[var(--brand-green)]">Current: {schoolAg.version}</span>
+              </div>
+              <input name="title" required defaultValue={schoolAg.title} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-semibold" />
+              <textarea name="body" required rows={7} defaultValue={schoolAg.body} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2" />
+              <button type="submit" className="rounded-lg bg-slate-900 px-4 py-1.5 font-semibold text-white">
+                Save New School Agreement Version
+              </button>
+            </form>
+          </div>
         </section>
 
         {/* Contact Inquiries */}

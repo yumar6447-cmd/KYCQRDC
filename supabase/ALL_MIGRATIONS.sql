@@ -1542,3 +1542,317 @@ RETURNS TEXT AS $$
      OR upper(school_code) = upper(p_identifier)
   LIMIT 1;
 $$ LANGUAGE sql STABLE SECURITY DEFINER;
+
+
+-- ============================================================================
+-- Phase 19: Strict Sub-Committee Access Control, Real-Time Chat & Program Archiving
+-- ============================================================================
+CREATE OR REPLACE FUNCTION public.is_sub_committee_participant(p_sub_committee_id UUID)
+RETURNS BOOLEAN AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.sub_committees sc
+    WHERE sc.id = p_sub_committee_id
+      AND sc.is_active = TRUE
+      AND (
+        sc.leader_id = public.current_profile_id()
+        OR EXISTS (
+          SELECT 1 FROM public.sub_committee_members scm
+          WHERE scm.sub_committee_id = sc.id
+            AND scm.profile_id = public.current_profile_id()
+        )
+      )
+  );
+$$ LANGUAGE sql STABLE SECURITY DEFINER;
+
+DROP POLICY IF EXISTS "Authenticated users view active sub-committees" ON public.sub_committees;
+CREATE POLICY "Assigned participants and Super Admin view sub-committees"
+  ON public.sub_committees FOR SELECT
+  USING (public.is_super_admin() OR public.is_sub_committee_participant(id));
+
+DROP POLICY IF EXISTS "Authenticated users view sub-committee members" ON public.sub_committee_members;
+CREATE POLICY "Assigned participants and Super Admin view sub-committee members"
+  ON public.sub_committee_members FOR SELECT
+  USING (public.is_super_admin() OR public.is_sub_committee_participant(sub_committee_id));
+
+CREATE TABLE IF NOT EXISTS public.sub_committee_messages (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  sub_committee_id UUID NOT NULL REFERENCES public.sub_committees(id) ON DELETE CASCADE,
+  sender_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  body TEXT NOT NULL DEFAULT '',
+  attachment_path TEXT,
+  attachment_name TEXT,
+  attachment_type TEXT,
+  is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+  deleted_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+DROP TRIGGER IF EXISTS trg_sub_committee_messages_updated_at ON public.sub_committee_messages;
+CREATE TRIGGER trg_sub_committee_messages_updated_at
+  BEFORE UPDATE ON public.sub_committee_messages
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+ALTER TABLE public.sub_committee_messages ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Assigned participants and Super Admin view sub-committee chat"
+  ON public.sub_committee_messages FOR SELECT
+  USING (public.is_super_admin() OR public.is_sub_committee_participant(sub_committee_id));
+
+CREATE POLICY "Assigned participants and Super Admin send sub-committee chat"
+  ON public.sub_committee_messages FOR INSERT
+  WITH CHECK (
+    sender_id = public.current_profile_id()
+    AND (public.is_super_admin() OR public.is_sub_committee_participant(sub_committee_id))
+  );
+
+CREATE POLICY "Super Admin moderates sub-committee chat"
+  ON public.sub_committee_messages FOR UPDATE
+  USING (public.is_super_admin())
+  WITH CHECK (public.is_super_admin());
+
+CREATE POLICY "Super Admin deletes sub-committee chat"
+  ON public.sub_committee_messages FOR DELETE
+  USING (public.is_super_admin());
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_publication_tables
+    WHERE pubname = 'supabase_realtime'
+      AND schemaname = 'public'
+      AND tablename = 'sub_committee_messages'
+  ) THEN
+    ALTER PUBLICATION supabase_realtime ADD TABLE public.sub_committee_messages;
+  END IF;
+END $$;
+
+ALTER TABLE public.programs
+  ADD COLUMN IF NOT EXISTS is_archived BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+
+
+-- ============================================================================
+-- Phase 20: Agreements, Registration Limits, Member Application Fields & CMS
+-- ============================================================================
+CREATE SEQUENCE IF NOT EXISTS public.member_code_seq START 1;
+
+CREATE OR REPLACE FUNCTION public.generate_membership_no()
+RETURNS TEXT AS $$
+DECLARE
+  next_val BIGINT;
+BEGIN
+  next_val := nextval('public.member_code_seq');
+  RETURN 'KYCQRDC/MEM/' || lpad(next_val::TEXT, 3, '0');
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+CREATE OR REPLACE FUNCTION public.resolve_member_login_email(p_identifier TEXT)
+RETURNS TEXT AS $$
+  SELECT email FROM public.profiles
+  WHERE lower(email) = lower(p_identifier)
+     OR upper(membership_no) = upper(p_identifier)
+  LIMIT 1;
+$$ LANGUAGE sql STABLE SECURITY DEFINER;
+
+ALTER TABLE public.member_applications
+  ADD COLUMN IF NOT EXISTS whatsapp TEXT,
+  ADD COLUMN IF NOT EXISTS area TEXT,
+  ADD COLUMN IF NOT EXISTS lga TEXT,
+  ADD COLUMN IF NOT EXISTS occupation_or_school TEXT,
+  ADD COLUMN IF NOT EXISTS islamic_education TEXT,
+  ADD COLUMN IF NOT EXISTS western_education TEXT,
+  ADD COLUMN IF NOT EXISTS skills TEXT,
+  ADD COLUMN IF NOT EXISTS help_area TEXT,
+  ADD COLUMN IF NOT EXISTS next_of_kin_name TEXT,
+  ADD COLUMN IF NOT EXISTS next_of_kin_relationship TEXT,
+  ADD COLUMN IF NOT EXISTS next_of_kin_phone TEXT,
+  ADD COLUMN IF NOT EXISTS next_of_kin_address TEXT,
+  ADD COLUMN IF NOT EXISTS declaration_name TEXT,
+  ADD COLUMN IF NOT EXISTS declaration_date DATE,
+  ADD COLUMN IF NOT EXISTS payment_receipt_url TEXT,
+  ADD COLUMN IF NOT EXISTS agreement_accepted BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN IF NOT EXISTS agreement_name TEXT,
+  ADD COLUMN IF NOT EXISTS agreement_version TEXT,
+  ADD COLUMN IF NOT EXISTS agreement_accepted_at TIMESTAMPTZ;
+
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS whatsapp TEXT,
+  ADD COLUMN IF NOT EXISTS area TEXT,
+  ADD COLUMN IF NOT EXISTS lga TEXT,
+  ADD COLUMN IF NOT EXISTS occupation_or_school TEXT,
+  ADD COLUMN IF NOT EXISTS islamic_education TEXT,
+  ADD COLUMN IF NOT EXISTS western_education TEXT,
+  ADD COLUMN IF NOT EXISTS skills TEXT,
+  ADD COLUMN IF NOT EXISTS help_area TEXT,
+  ADD COLUMN IF NOT EXISTS next_of_kin_name TEXT,
+  ADD COLUMN IF NOT EXISTS next_of_kin_relationship TEXT,
+  ADD COLUMN IF NOT EXISTS next_of_kin_phone TEXT,
+  ADD COLUMN IF NOT EXISTS next_of_kin_address TEXT;
+
+ALTER TABLE public.schools
+  ADD COLUMN IF NOT EXISTS agreement_accepted BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN IF NOT EXISTS agreement_name TEXT,
+  ADD COLUMN IF NOT EXISTS agreement_version TEXT,
+  ADD COLUMN IF NOT EXISTS agreement_accepted_at TIMESTAMPTZ;
+
+INSERT INTO public.system_settings (key, value, category, description, is_public)
+VALUES
+  (
+    'member_agreement',
+    jsonb_build_object(
+      'version', 'v1',
+      'title', 'MEMBER AGREEMENT: JOINING KYCQRDC',
+      'body', E'By joining, I agree that I will:\n1. Obey the committee''s bye-law and lawful decisions.\n2. Attend meetings on time and give a reason if I cannot attend.\n3. Carry out my assigned duties and report truthfully.\n4. Pay the ₦1,500 joining fee, ₦1,000 ID card fee and ₦500 monthly dues.\n5. Pay applicable fines: ₦300 for missing a meeting, ₦100 for lateness, and ₦1,000 for missing the AGM, breaking rules or failing to do my duty.\n6. Respect leaders and members, and keep committee matters private.\n7. Avoid threats, fighting, bribery and favouritism.\nI understand that breaking these rules can lead to a warning, fine, suspension or removal.\nFor applicants under 18, a parent or guardian must also agree.'
+    ),
+    'rules',
+    'Member registration agreement note and version',
+    TRUE
+  ),
+  (
+    'school_agreement',
+    jsonb_build_object(
+      'version', 'v1',
+      'title', 'SCHOOL AGREEMENT: REGISTERING FOR A KYCQRDC PROGRAM',
+      'body', E'On behalf of our school, I agree that:\n1. I am authorised to register this school.\n2. The information we provide is true and complete.\n3. Our school will pay the program fee of ₦5,000 and ₦2,000 for each registered student, by the deadline.\n4. Our registration must be approved by the committee before we register students.\n5. Our school and students will obey the program rules and respect the judges and organisers.\n6. We have parents'' or guardians'' consent for students to participate, and will state whether they may be photographed or recorded.\nI understand that false information or breaking the rules can lead to rejection or disqualification.'
+    ),
+    'rules',
+    'School registration agreement note and version',
+    TRUE
+  ),
+  (
+    'registration_controls',
+    '{"member_open": true, "member_limit": null, "school_open": true, "school_limit": null}'::jsonb,
+    'rules',
+    'Open/close and maximum capacity limits for Member and School registration',
+    TRUE
+  )
+ON CONFLICT (key) DO NOTHING;
+
+
+-- ============================================================================
+-- Phase 21: Live Musabaqa Scoreboard
+-- ============================================================================
+ALTER TABLE public.programs
+  ADD COLUMN IF NOT EXISTS rankings_released BOOLEAN NOT NULL DEFAULT FALSE,
+  ADD COLUMN IF NOT EXISTS tie_break_rule TEXT NOT NULL DEFAULT 'highest_tie_break_then_earliest';
+
+CREATE TABLE IF NOT EXISTS public.musabaqa_criteria (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  program_id UUID NOT NULL REFERENCES public.programs(id) ON DELETE CASCADE,
+  subject_id UUID REFERENCES public.program_subjects(id) ON DELETE CASCADE,
+  title_en TEXT NOT NULL,
+  title_ha TEXT,
+  max_marks NUMERIC(6, 2) NOT NULL DEFAULT 100 CHECK (max_marks > 0),
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.musabaqa_judge_assignments (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  program_id UUID NOT NULL REFERENCES public.programs(id) ON DELETE CASCADE,
+  subject_id UUID NOT NULL REFERENCES public.program_subjects(id) ON DELETE CASCADE,
+  judge_profile_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (program_id, subject_id, judge_profile_id)
+);
+
+CREATE TABLE IF NOT EXISTS public.musabaqa_score_entries (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  program_id UUID NOT NULL REFERENCES public.programs(id) ON DELETE CASCADE,
+  student_id UUID NOT NULL REFERENCES public.program_students(id) ON DELETE CASCADE,
+  criterion_id UUID NOT NULL REFERENCES public.musabaqa_criteria(id) ON DELETE CASCADE,
+  judge_profile_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  score NUMERIC(6, 2) NOT NULL DEFAULT 0 CHECK (score >= 0),
+  tie_break_score NUMERIC(6, 2) NOT NULL DEFAULT 0 CHECK (tie_break_score >= 0),
+  is_locked BOOLEAN NOT NULL DEFAULT FALSE,
+  locked_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (student_id, criterion_id, judge_profile_id)
+);
+
+CREATE TABLE IF NOT EXISTS public.musabaqa_score_audit (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  entry_id UUID NOT NULL REFERENCES public.musabaqa_score_entries(id) ON DELETE CASCADE,
+  student_id UUID NOT NULL REFERENCES public.program_students(id) ON DELETE CASCADE,
+  criterion_id UUID NOT NULL REFERENCES public.musabaqa_criteria(id) ON DELETE CASCADE,
+  edited_by UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  old_score NUMERIC(6, 2) NOT NULL,
+  new_score NUMERIC(6, 2) NOT NULL,
+  reason TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+DROP TRIGGER IF EXISTS trg_musabaqa_score_entries_updated_at ON public.musabaqa_score_entries;
+CREATE TRIGGER trg_musabaqa_score_entries_updated_at
+  BEFORE UPDATE ON public.musabaqa_score_entries
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
+
+ALTER TABLE public.musabaqa_criteria ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.musabaqa_judge_assignments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.musabaqa_score_entries ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.musabaqa_score_audit ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Public views musabaqa criteria"
+  ON public.musabaqa_criteria FOR SELECT USING (TRUE);
+
+CREATE POLICY "Super Admin manages musabaqa criteria"
+  ON public.musabaqa_criteria FOR ALL
+  USING (public.is_super_admin()) WITH CHECK (public.is_super_admin());
+
+CREATE POLICY "Judges view own assignments"
+  ON public.musabaqa_judge_assignments FOR SELECT
+  USING (judge_profile_id = public.current_profile_id() OR public.is_super_admin());
+
+CREATE POLICY "Super Admin manages judge assignments"
+  ON public.musabaqa_judge_assignments FOR ALL
+  USING (public.is_super_admin()) WITH CHECK (public.is_super_admin());
+
+CREATE POLICY "Assigned judges and Super Admin view score entries"
+  ON public.musabaqa_score_entries FOR SELECT
+  USING (
+    public.is_super_admin()
+    OR judge_profile_id = public.current_profile_id()
+    OR EXISTS (
+      SELECT 1 FROM public.programs p
+      WHERE p.id = musabaqa_score_entries.program_id
+        AND p.rankings_released = TRUE
+    )
+  );
+
+CREATE POLICY "Assigned judges insert own score entries"
+  ON public.musabaqa_score_entries FOR INSERT
+  WITH CHECK (
+    public.is_super_admin()
+    OR (
+      judge_profile_id = public.current_profile_id()
+      AND EXISTS (
+        SELECT 1 FROM public.program_students ps
+        JOIN public.musabaqa_judge_assignments mja
+          ON mja.program_id = ps.program_id
+         AND mja.subject_id = ps.subject_id
+        WHERE ps.id = musabaqa_score_entries.student_id
+          AND mja.judge_profile_id = public.current_profile_id()
+      )
+    )
+  );
+
+CREATE POLICY "Super Admin and unlocked judges update score entries"
+  ON public.musabaqa_score_entries FOR UPDATE
+  USING (
+    public.is_super_admin()
+    OR (judge_profile_id = public.current_profile_id() AND is_locked = FALSE)
+  )
+  WITH CHECK (
+    public.is_super_admin()
+    OR judge_profile_id = public.current_profile_id()
+  );
+
+CREATE POLICY "Super Admin and judges view score audit"
+  ON public.musabaqa_score_audit FOR SELECT
+  USING (public.is_super_admin() OR edited_by = public.current_profile_id());
+
+CREATE POLICY "Super Admin and judges insert score audit"
+  ON public.musabaqa_score_audit FOR INSERT
+  WITH CHECK (public.is_super_admin() OR edited_by = public.current_profile_id());

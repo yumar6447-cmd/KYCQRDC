@@ -2,16 +2,20 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { LogOut } from 'lucide-react';
 import { signOutAction } from '@/app/login/actions';
+import { PortalMenu } from '@/components/PortalMenu';
+import type { PortalMenuItem } from '@/lib/navigation/portal-menus';
 
 export function PortalShell({
   title,
   roleBadge,
   userName,
+  menuItems,
   children,
 }: {
   title: string;
   roleBadge: string;
   userName: string;
+  menuItems?: PortalMenuItem[];
   children: React.ReactNode;
 }) {
   return (
@@ -45,7 +49,16 @@ export function PortalShell({
           </form>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">{children}</main>
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
+        {menuItems && menuItems.length > 0 ? (
+          <div className="flex flex-col lg:flex-row lg:items-start lg:gap-6">
+            <PortalMenu items={menuItems} />
+            <div className="flex-1 min-w-0">{children}</div>
+          </div>
+        ) : (
+          children
+        )}
+      </main>
     </div>
   );
 }

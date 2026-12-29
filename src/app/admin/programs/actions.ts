@@ -202,8 +202,10 @@ export async function createProgramAction(formData: FormData) {
   }
 
   revalidatePath('/admin/programs');
+  revalidatePath('/admin/programs/manage');
   revalidatePath('/admin/accounts');
   revalidatePath('/programs');
+  revalidatePath('/');
   revalidatePath('/school-register');
   revalidatePath('/school');
 }
@@ -214,26 +216,40 @@ export async function updateProgramAction(formData: FormData) {
 
   const programId = String(formData.get('program_id') ?? '');
   const titleEn = String(formData.get('title_en') ?? '').trim();
+  const programType = String(formData.get('program_type') ?? '').trim();
+  const description = String(formData.get('description') ?? '').trim();
+  const startDate = String(formData.get('start_date') ?? '').trim();
+  const endDate = String(formData.get('end_date') ?? '').trim();
+  const deadline = String(formData.get('registration_deadline') ?? '').trim();
   const baseFee = Number(formData.get('base_fee') ?? 0);
   const studentFee = Number(formData.get('student_registration_fee') ?? 0);
   const maxStudentsRaw = String(formData.get('max_students_per_school') ?? '').trim();
+  const isPublishedRaw = formData.get('is_published');
   if (!programId || !titleEn) return;
 
   const admin = createAdminClient();
   const db = admin ?? ctx.supabase;
-  await db
-    .from('programs')
-    .update({
-      title_en: titleEn,
-      base_fee: Number.isFinite(baseFee) ? baseFee : 0,
-      student_registration_fee: Number.isFinite(studentFee) ? studentFee : 0,
-      max_students_per_school: maxStudentsRaw ? Number(maxStudentsRaw) : null,
-    })
-    .eq('id', programId);
+  const updatePayload: Record<string, unknown> = {
+    title_en: titleEn,
+    base_fee: Number.isFinite(baseFee) ? baseFee : 0,
+    student_registration_fee: Number.isFinite(studentFee) ? studentFee : 0,
+    max_students_per_school: maxStudentsRaw ? Number(maxStudentsRaw) : null,
+  };
+  if (programType) updatePayload.program_type = programType;
+  if (formData.has('description')) updatePayload.description = description || null;
+  if (formData.has('start_date')) updatePayload.start_date = startDate || null;
+  if (formData.has('end_date')) updatePayload.end_date = endDate || null;
+  if (formData.has('registration_deadline')) updatePayload.registration_deadline = deadline || null;
+  if (isPublishedRaw !== null) updatePayload.is_published = String(isPublishedRaw) === 'true' || String(isPublishedRaw) === 'on';
+
+  await db.from('programs').update(updatePayload).eq('id', programId);
 
   revalidatePath('/admin/programs');
+  revalidatePath('/admin/programs/manage');
   revalidatePath('/programs');
+  revalidatePath('/');
   revalidatePath('/school-register');
+  revalidatePath('/school');
 }
 
 export async function removeProgramAction(formData: FormData) {
@@ -245,11 +261,63 @@ export async function removeProgramAction(formData: FormData) {
 
   const admin = createAdminClient();
   const db = admin ?? ctx.supabase;
-  await db.from('programs').delete().eq('id', programId);
+
+  const [{ count: reqCount }, { count: studentCount }, { count: invCount }, { count: payCount }] =
+    await Promise.all([
+      db.from('school_program_requests').select('id', { count: 'exact', head: true }).eq('program_id', programId),
+      db.from('program_students').select('id', { count: 'exact', head: true }).eq('program_id', programId),
+      db.from('invoices_and_charges').select('id', { count: 'exact', head: true }).eq('program_id', programId),
+      db.from('payments').select('id', { count: 'exact', head: true }).eq('program_id', programId),
+    ]);
+
+  const hasRecords =
+    (reqCount ?? 0) > 0 || (studentCount ?? 0) > 0 || (invCount ?? 0) > 0 || (payCount ?? 0) > 0;
+
+  if (hasRecords) {
+    await db
+      .from('programs')
+      .update({
+        is_archived: true,
+        is_published: false,
+        archived_at: new Date().toISOString(),
+      })
+      .eq('id', programId);
+  } else {
+    await db.from('programs').delete().eq('id', programId);
+  }
 
   revalidatePath('/admin/programs');
+  revalidatePath('/admin/programs/manage');
   revalidatePath('/programs');
+  revalidatePath('/');
   revalidatePath('/school-register');
+  revalidatePath('/school');
+}
+
+export async function restoreProgramAction(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  if (!ctx) return;
+
+  const programId = String(formData.get('program_id') ?? '');
+  if (!programId) return;
+
+  const admin = createAdminClient();
+  const db = admin ?? ctx.supabase;
+  await db
+    .from('programs')
+    .update({
+      is_archived: false,
+      archived_at: null,
+      is_published: true,
+    })
+    .eq('id', programId);
+
+  revalidatePath('/admin/programs');
+  revalidatePath('/admin/programs/manage');
+  revalidatePath('/programs');
+  revalidatePath('/');
+  revalidatePath('/school-register');
+  revalidatePath('/school');
 }
 
 export async function createVenueAction(formData: FormData) {

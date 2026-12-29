@@ -28,6 +28,7 @@ export async function getPublishedPrograms() {
     .from('programs')
     .select('*, venues ( name, address )')
     .eq('is_published', true)
+    .eq('is_archived', false)
     .order('start_date', { ascending: true });
 
   return data ?? [];
@@ -91,6 +92,7 @@ export async function getByeLawVersions() {
 
 export async function getSiteContentOverrides(): Promise<Record<string, string>> {
   if (!isSupabaseConfigured()) return {};
+  await connection();
   const supabase = await createClient();
   const { data } = await supabase
     .from('system_settings')
@@ -109,4 +111,24 @@ export async function getSiteContentOverrides(): Promise<Record<string, string>>
     if (txt) map[row.key] = txt;
   }
   return map;
+}
+
+export async function getHomeListOverrides(): Promise<{
+  objectives?: string[];
+  activities?: string[];
+}> {
+  if (!isSupabaseConfigured()) return {};
+  await connection();
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from('system_settings')
+    .select('key, value')
+    .in('key', ['site_objectives', 'site_activities']);
+
+  const objItems = (data?.find((r) => r.key === 'site_objectives')?.value as { items?: string[] } | undefined)?.items;
+  const actItems = (data?.find((r) => r.key === 'site_activities')?.value as { items?: string[] } | undefined)?.items;
+  return {
+    objectives: Array.isArray(objItems) && objItems.length > 0 ? objItems : undefined,
+    activities: Array.isArray(actItems) && actItems.length > 0 ? actItems : undefined,
+  };
 }

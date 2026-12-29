@@ -3,6 +3,8 @@
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { uploadToBucket } from '@/lib/supabase/storage';
+import { verifyAgreementToken } from '@/lib/auth/agreement';
+import { checkSchoolRegistrationAvailability } from '@/lib/registration/controls';
 import { sendEmail } from '@/lib/email/resend';
 
 export interface SchoolRegState {
@@ -29,15 +31,33 @@ export interface SchoolRegState {
   };
 }
 
-const MAX_FILE_BYTES = 5 * 1024 * 1024;
+const MAX_FILE_BYTES = 2 * 1024 * 1024;
+const ALLOWED_RECEIPT_MIME = ['image/jpeg', 'image/png'];
 
 export async function submitSchoolRegistrationAction(
   _prev: SchoolRegState,
   formData: FormData
 ): Promise<SchoolRegState> {
+  if (!isSupabaseConfigured()) {
+    return { error: 'Database is not configured yet.' };
+  }
+
+  const availability = await checkSchoolRegistrationAvailability();
+  if (!availability.allowed) {
+    return { error: availability.reason ?? 'School registration is currently closed.' };
+  }
+
+  const agreementToken = String(formData.get('agreement_token') ?? '');
+  const verifiedAgreement = verifyAgreementToken(agreementToken, 'school');
+  if (!verifiedAgreement.valid) {
+    return { error: 'You must read and accept the School Agreement before submitting.' };
+  }
+
   const name = String(formData.get('name') ?? '').trim();
   const nameAr = String(formData.get('name_ar') ?? '').trim();
-  const schoolType = String(formData.get('school_type') ?? '').trim();
+  const rawSchoolType = String(formData.get('school_type') ?? '').trim();
+  const schoolTypeOther = String(formData.get('school_type_other') ?? '').trim();
+  const schoolType = rawSchoolType === 'Other' ? (schoolTypeOther ? `Other: ${schoolTypeOther}` : '') : rawSchoolType;
   const establishedYear = String(formData.get('established_year') ?? '').trim();
   const address = String(formData.get('address') ?? '').trim();
   const area = String(formData.get('area') ?? '').trim();
@@ -113,14 +133,23 @@ export async function submitSchoolRegistrationAction(
   }
 
   let receiptUrl: string | null = null;
-  if (receiptFile && receiptFile.size > 0 && receiptFile.size <= MAX_FILE_BYTES) {
-    const ext = receiptFile.name.split('.').pop() ?? 'jpg';
-    const { publicUrl } = await uploadToBucket({
+  if (receiptFile && receiptFile.size > 0) {
+    if (!ALLOWED_RECEIPT_MIME.includes(receiptFile.type)) {
+      return { error: 'Registration receipt must be a JPEG or PNG image.' };
+    }
+    if (receiptFile.size > MAX_FILE_BYTES) {
+      return { error: 'Registration receipt must be 2 MB or less.' };
+    }
+    const ext = receiptFile.type === 'image/png' ? 'png' : 'jpg';
+    const { publicUrl, error: upErr } = await uploadToBucket({
       bucket: 'receipts',
       path: `school-registrations/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`,
       file: receiptFile,
       fallbackClient: supabase,
     });
+    if (upErr) {
+      return { error: `Receipt upload failed: ${upErr}` };
+    }
     receiptUrl = publicUrl ?? null;
   }
 
@@ -170,6 +199,10 @@ export async function submitSchoolRegistrationAction(
       rules_agreed: rulesAgreed,
       representative_name: representativeName,
       agreement_date: agreementDate,
+      agreement_accepted: true,
+      agreement_name: representativeName,
+      agreement_version: verifiedAgreement.version,
+      agreement_accepted_at: verifiedAgreement.acceptedAt,
       status: 'pending',
     })
     .select('id')

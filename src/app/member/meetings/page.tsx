@@ -65,7 +65,7 @@ async function MemberMeetingsContent() {
               {(m.mode === 'online' || m.mode === 'hybrid') && isInvited && (
                 <div className="pt-2">
                   <Link
-                    href={`/api/livekit/token?meetingId=${m.id}`}
+                    href={`/meetings/${m.id}`}
                     className="inline-block rounded-lg bg-[var(--brand-green)] px-3.5 py-1.5 text-xs font-semibold text-white"
                   >
                     Open Online Meeting Room (LiveKit)

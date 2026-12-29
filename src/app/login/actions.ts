@@ -58,6 +58,18 @@ export async function signInAction(
       }
       email = sch.email.toLowerCase();
     }
+  } else if ((selectedRole === 'member' || selectedRole === 'executive') && !rawIdentifier.includes('@')) {
+    if (adminClientForLookup) {
+      const { data: prof } = await adminClientForLookup
+        .from('profiles')
+        .select('email')
+        .ilike('membership_no', rawIdentifier)
+        .maybeSingle();
+      if (!prof?.email) {
+        return { error: 'Member ID not found. Please check your Member ID or email.' };
+      }
+      email = prof.email.toLowerCase();
+    }
   }
 
   const hdrs = await headers();

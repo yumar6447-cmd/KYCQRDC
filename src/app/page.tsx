@@ -3,18 +3,21 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { ShieldCheck, BookOpen, Users, School, ArrowRight } from 'lucide-react';
 import { getLocaleContext } from '@/lib/i18n/server';
-import { getSiteContentOverrides, getPublishedPrograms } from '@/lib/data/public';
+import { getSiteContentOverrides, getHomeListOverrides, getPublishedPrograms } from '@/lib/data/public';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 
 async function HomeContent() {
-  const [{ locale, dict }, overrides, publishedPrograms] = await Promise.all([
+  const [{ locale, dict }, overrides, listOverrides, publishedPrograms] = await Promise.all([
     getLocaleContext(),
     getSiteContentOverrides(),
+    getHomeListOverrides(),
     getPublishedPrograms(),
   ]);
   const heroTitle = locale === 'en' && overrides.site_hero_title ? overrides.site_hero_title : dict.hero.title;
   const heroSubtitle = locale === 'en' && overrides.site_hero_subtitle ? overrides.site_hero_subtitle : dict.hero.subtitle;
+  const objectivesList = listOverrides.objectives ?? dict.objectives.items;
+  const activitiesList = listOverrides.activities ?? dict.activities.list;
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -85,7 +88,7 @@ async function HomeContent() {
                 <h2 className="text-lg font-bold text-slate-900">{dict.objectives.title}</h2>
               </div>
               <ul className="mt-4 space-y-3 text-sm text-slate-700">
-                {dict.objectives.items.map((item, idx) => (
+                {objectivesList.map((item, idx) => (
                   <li key={idx} className="flex items-start gap-2.5">
                     <span className="mt-1 h-2 w-2 shrink-0 rounded-full bg-[var(--brand-red)]" />
                     <span>{item}</span>
@@ -100,7 +103,7 @@ async function HomeContent() {
                 <h2 className="text-lg font-bold text-slate-900">{dict.activities.title}</h2>
               </div>
               <div className="mt-4 flex flex-wrap gap-2">
-                {dict.activities.list.map((act) => (
+                {activitiesList.map((act) => (
                   <span
                     key={act}
                     className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-sm font-medium text-[var(--brand-green)]"

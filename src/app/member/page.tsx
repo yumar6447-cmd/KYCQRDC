@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { PortalShell } from '@/components/PortalShell';
 import { BankAccountCard } from '@/components/BankAccountCard';
+import { hasAnySubCommittee } from '@/lib/sub-committees/access';
+import { getMemberPortalMenu } from '@/lib/navigation/portal-menus';
 
 async function MemberContent() {
   if (!isSupabaseConfigured()) redirect('/login');
@@ -23,7 +25,7 @@ async function MemberContent() {
   if (!profile) redirect('/login');
   if (profile.role_type === 'executive') redirect('/executive');
 
-  const [{ data: summaryRows }, { data: invoices }, { data: payments }] = await Promise.all([
+  const [{ data: summaryRows }, { data: invoices }, { data: payments }, hasSubCommittee, { count: judgeCount }] = await Promise.all([
     supabase.rpc('get_committee_financial_summary'),
     supabase
       .from('invoices_and_charges')
@@ -35,6 +37,11 @@ async function MemberContent() {
       .from('payments')
       .select('amount, status')
       .eq('member_profile_id', profile.id),
+    hasAnySubCommittee(supabase, profile.id, profile.role_type),
+    supabase
+      .from('musabaqa_judge_assignments')
+      .select('id', { count: 'exact', head: true })
+      .eq('judge_profile_id', profile.id),
   ]);
 
   const summary = (summaryRows?.[0] as { total_income?: number; total_spent?: number; current_balance?: number } | undefined) ?? {
@@ -56,6 +63,7 @@ async function MemberContent() {
       title="Member Portal"
       roleBadge={profile.membership_no ?? 'Member'}
       userName={profile.full_name}
+      menuItems={getMemberPortalMenu(hasSubCommittee, (judgeCount ?? 0) > 0)}
     >
       <div className="space-y-6">
         {/* Committee Financial Summary */}
@@ -145,91 +153,6 @@ async function MemberContent() {
           </div>
           <BankAccountCard />
         </section>
-
-        {/* Navigation Cards */}
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Link
-            href="/member/profile"
-            className="rounded-2xl border border-emerald-200 bg-white p-6 hover:border-[var(--brand-green)] transition-colors"
-          >
-            <h2 className="text-base font-bold text-[var(--brand-green)]">Profile →</h2>
-            <p className="mt-1 text-sm text-slate-600">
-              View and edit your picture, email, password, gender, blood group, date of birth, and phone.
-            </p>
-          </Link>
-          <Link
-            href="/member/reports"
-            className="rounded-2xl border border-emerald-200 bg-white p-6 hover:border-[var(--brand-green)] transition-colors"
-          >
-            <h2 className="text-base font-bold text-[var(--brand-green)]">Annual Reports →</h2>
-            <p className="mt-1 text-sm text-slate-600">
-              Read annual committee reports approved and shared with members.
-            </p>
-          </Link>
-          <Link
-            href="/member/accounts"
-            className="rounded-2xl border border-emerald-200 bg-white p-6 hover:border-[var(--brand-green)] transition-colors"
-          >
-            <h2 className="text-base font-bold text-[var(--brand-green)]">My Accounts &amp; Receipts →</h2>
-            <p className="mt-1 text-sm text-slate-600">
-              View all dues, fines, payment receipts, and balance history.
-            </p>
-          </Link>
-          <Link
-            href="/member/meetings"
-            className="rounded-2xl border border-emerald-200 bg-white p-6 hover:border-[var(--brand-green)] transition-colors"
-          >
-            <h2 className="text-base font-bold text-[var(--brand-green)]">Meetings &amp; Online Rooms →</h2>
-            <p className="mt-1 text-sm text-slate-600">
-              View agendas, minutes, attendance, and join invited LiveKit meetings.
-            </p>
-          </Link>
-          <Link
-            href="/member/requests"
-            className="rounded-2xl border border-emerald-200 bg-white p-6 hover:border-[var(--brand-green)] transition-colors"
-          >
-            <h2 className="text-base font-bold text-[var(--brand-green)]">Requests →</h2>
-            <p className="mt-1 text-sm text-slate-600">
-              Submit requests for committee approval and track status.
-            </p>
-          </Link>
-          <Link
-            href="/member/qa"
-            className="rounded-2xl border border-emerald-200 bg-white p-6 hover:border-[var(--brand-green)] transition-colors"
-          >
-            <h2 className="text-base font-bold text-[var(--brand-green)]">Q&amp;A Board →</h2>
-            <p className="mt-1 text-sm text-slate-600">
-              Ask questions and participate in moderated committee discussions.
-            </p>
-          </Link>
-          <Link
-            href="/member/voting"
-            className="rounded-2xl border border-emerald-200 bg-white p-6 hover:border-[var(--brand-green)] transition-colors"
-          >
-            <h2 className="text-base font-bold text-[var(--brand-green)]">Elections &amp; Amendments →</h2>
-            <p className="mt-1 text-sm text-slate-600">
-              Vote by secret ballot and propose Bye-Law amendments.
-            </p>
-          </Link>
-          <Link
-            href="/member/discipline"
-            className="rounded-2xl border border-emerald-200 bg-white p-6 hover:border-[var(--brand-green)] transition-colors"
-          >
-            <h2 className="text-base font-bold text-[var(--brand-green)]">Discipline Record →</h2>
-            <p className="mt-1 text-sm text-slate-600">
-              View your record, submit appeals, or file a remorse statement.
-            </p>
-          </Link>
-          <Link
-            href="/member/sub-committees"
-            className="rounded-2xl border border-emerald-200 bg-white p-6 hover:border-[var(--brand-green)] transition-colors"
-          >
-            <h2 className="text-base font-bold text-[var(--brand-green)]">Sub-Committees &amp; Reports →</h2>
-            <p className="mt-1 text-sm text-slate-600">
-              View committee sub-groups and submit sub-committee reports.
-            </p>
-          </Link>
-        </div>
       </div>
     </PortalShell>
   );

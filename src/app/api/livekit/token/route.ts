@@ -8,9 +8,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'meetingId is required' }, { status: 400 });
   }
 
-  const apiKey = process.env.LIVEKIT_API_KEY;
-  const apiSecret = process.env.LIVEKIT_API_SECRET;
-  const wsUrl = process.env.NEXT_PUBLIC_LIVEKIT_URL;
+  const apiKey = process.env.LIVEKIT_API_KEY?.trim();
+  const apiSecret = process.env.LIVEKIT_API_SECRET?.trim();
+  const wsUrl = process.env.NEXT_PUBLIC_LIVEKIT_URL?.trim();
 
   if (!apiKey || !apiSecret || !wsUrl) {
     return NextResponse.json({ error: 'LiveKit is not configured yet.' }, { status: 503 });

@@ -70,9 +70,15 @@ async function AdminProgramsContent() {
 
   return (
     <PortalShell title="Schools, Programs, Subjects, Scores & Certificates" roleBadge="Super Admin" userName={profile.full_name}>
-      <div className="mb-4">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <Link href="/admin" className="text-xs font-semibold text-[var(--brand-green)] hover:underline">
           ← Back to Admin Dashboard
+        </Link>
+        <Link
+          href="/admin/programs/manage"
+          className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white"
+        >
+          Open Programs Manager (Search, Archive &amp; Restore) →
         </Link>
       </div>
 

@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { canAccessSubCommittee } from '@/lib/sub-committees/access';
 
 export async function submitSubCommitteeReportAction(formData: FormData) {
   if (!isSupabaseConfigured()) return;
@@ -14,7 +15,7 @@ export async function submitSubCommitteeReportAction(formData: FormData) {
 
   const { data: profile } = await supabase
     .from('profiles')
-    .select('id')
+    .select('id, role_type')
     .eq('user_id', user.id)
     .maybeSingle();
   if (!profile) return;
@@ -24,7 +25,11 @@ export async function submitSubCommitteeReportAction(formData: FormData) {
   const content = String(formData.get('content') ?? '').trim();
   if (!subCommitteeId || !title || !content) return;
 
-  await supabase.from('sub_committee_reports').insert({
+  const allowed = await canAccessSubCommittee(supabase, subCommitteeId, profile.id, profile.role_type);
+  if (!allowed) return;
+
+  const db = createAdminClient() ?? supabase;
+  await db.from('sub_committee_reports').insert({
     sub_committee_id: subCommitteeId,
     author_id: profile.id,
     title,
@@ -33,6 +38,7 @@ export async function submitSubCommitteeReportAction(formData: FormData) {
   });
 
   revalidatePath('/member/sub-committees');
+  revalidatePath('/executive/sub-committees');
 }
 
 export async function addSubCommitteeMemberAction(formData: FormData) {
@@ -73,7 +79,11 @@ export async function addSubCommitteeMemberAction(formData: FormData) {
   );
 
   revalidatePath('/member/sub-committees');
+  revalidatePath('/executive/sub-committees');
+  revalidatePath('/member');
+  revalidatePath('/executive');
   revalidatePath('/admin/executives');
+  revalidatePath('/admin/sub-committees');
 }
 
 export async function updateSubCommitteeInfoAction(formData: FormData) {
@@ -111,7 +121,11 @@ export async function updateSubCommitteeInfoAction(formData: FormData) {
     .eq('id', subCommitteeId);
 
   revalidatePath('/member/sub-committees');
+  revalidatePath('/executive/sub-committees');
+  revalidatePath('/member');
+  revalidatePath('/executive');
   revalidatePath('/admin/executives');
+  revalidatePath('/admin/sub-committees');
 }
 
 export async function removeSubCommitteeMemberAction(formData: FormData) {
@@ -145,5 +159,9 @@ export async function removeSubCommitteeMemberAction(formData: FormData) {
   await db.from('sub_committee_members').delete().eq('id', membershipRowId);
 
   revalidatePath('/member/sub-committees');
+  revalidatePath('/executive/sub-committees');
+  revalidatePath('/member');
+  revalidatePath('/executive');
   revalidatePath('/admin/executives');
+  revalidatePath('/admin/sub-committees');
 }

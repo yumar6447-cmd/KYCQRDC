@@ -80,16 +80,26 @@ export default function LoginPage() {
 
               <div>
                 <label htmlFor="email" className="block text-sm font-medium text-slate-700">
-                  {role === 'school' ? 'School ID (e.g. KYCQRDC/SCH/001) or Email' : 'Email Address'}
+                  {role === 'school'
+                    ? 'School ID (e.g. KYCQRDC/SCH/001) or Email'
+                    : role === 'member' || role === 'executive'
+                    ? 'Member ID (e.g. KYCQRDC/MEM/001) or Email'
+                    : 'Email Address'}
                 </label>
                 <input
                   id="email"
                   name="email"
-                  type={role === 'school' ? 'text' : 'email'}
+                  type={role === 'super_admin' ? 'email' : 'text'}
                   required
                   autoComplete="username"
                   className="mt-1 block w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-[var(--brand-green)] focus:outline-none"
-                  placeholder={role === 'school' ? 'KYCQRDC/SCH/001 or school@example.com' : 'you@example.com'}
+                  placeholder={
+                    role === 'school'
+                      ? 'KYCQRDC/SCH/001 or school@example.com'
+                      : role === 'member' || role === 'executive'
+                      ? 'KYCQRDC/MEM/001 or you@example.com'
+                      : 'you@example.com'
+                  }
                 />
               </div>
 

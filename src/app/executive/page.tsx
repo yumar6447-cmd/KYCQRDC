@@ -6,6 +6,8 @@ import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { PortalShell } from '@/components/PortalShell';
 import { BankAccountCard } from '@/components/BankAccountCard';
+import { hasAnySubCommittee } from '@/lib/sub-committees/access';
+import { getExecutivePortalMenu } from '@/lib/navigation/portal-menus';
 import { saveExecutiveReportAction, updateTaskStatusAction } from './actions';
 
 async function ExecutiveContent() {
@@ -25,7 +27,7 @@ async function ExecutiveContent() {
   if (!profile) redirect('/login');
 
   const db = createAdminClient() ?? supabase;
-  const [{ data: tenures }, { data: tasks }, { data: reports }, { data: summaryRows }, { data: invoices }, { data: payments }] =
+  const [{ data: tenures }, { data: tasks }, { data: reports }, { data: summaryRows }, { data: invoices }, { data: payments }, hasSubCommittee, { count: judgeCount }] =
     await Promise.all([
       db
         .from('office_tenures')
@@ -53,6 +55,11 @@ async function ExecutiveContent() {
         .from('payments')
         .select('amount, status')
         .eq('member_profile_id', profile.id),
+      hasAnySubCommittee(supabase, profile.id, profile.role_type),
+      db
+        .from('musabaqa_judge_assignments')
+        .select('id', { count: 'exact', head: true })
+        .eq('judge_profile_id', profile.id),
     ]);
 
   if (profile.role_type !== 'super_admin' && (!tenures || tenures.length === 0)) {
@@ -88,6 +95,7 @@ async function ExecutiveContent() {
       title="Executive Portal"
       roleBadge={profile.membership_no ? `Executive · ${profile.membership_no}` : 'Executive'}
       userName={profile.full_name}
+      menuItems={getExecutivePortalMenu(hasSubCommittee, (judgeCount ?? 0) > 0)}
     >
       <div className="space-y-6">
         {expiringTenures.length > 0 && (
@@ -102,26 +110,47 @@ async function ExecutiveContent() {
           </div>
         )}
 
-        {/* Active Offices & Duties */}
-        <div className="grid gap-4 md:grid-cols-2">
-          {(tenures ?? []).map((t) => {
-            const office = t.roles_and_offices as { id: string; name_en: string; duties_en: string } | null;
-            return (
-              <div key={t.id} className="rounded-2xl border border-emerald-200 bg-white p-5">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="font-bold text-slate-900">{office?.name_en ?? 'Executive Office'}</h2>
-                  <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-[var(--brand-green)]">
-                    Term {t.term_number} · {t.appointment}
-                  </span>
-                </div>
-                <p className="mt-1.5 text-xs text-slate-600">{office?.duties_en}</p>
-                <p className="mt-3 text-[11px] text-slate-400">
-                  Tenure: {t.start_date} to {t.end_date}
-                </p>
+        {/* Combined Active Offices & Duties */}
+        {(tenures ?? []).length > 0 && (
+          <div className="rounded-2xl border border-emerald-200 bg-white p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+              <h2 className="text-base font-bold text-slate-900">
+                {(tenures ?? []).length > 1
+                  ? `Combined Executive Offices (${(tenures ?? []).length})`
+                  : (tenures?.[0]?.roles_and_offices as { name_en?: string } | null)?.name_en ?? 'Executive Office'}
+              </h2>
+              <div className="flex flex-wrap gap-1.5">
+                {(tenures ?? []).map((t) => {
+                  const office = t.roles_and_offices as { name_en?: string } | null;
+                  return (
+                    <span
+                      key={t.id}
+                      className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-[var(--brand-green)] border border-emerald-200"
+                    >
+                      {office?.name_en ?? 'Office'} · Term {t.term_number} ({t.appointment})
+                    </span>
+                  );
+                })}
               </div>
-            );
-          })}
-        </div>
+            </div>
+            <div className="space-y-3">
+              {(tenures ?? []).map((t) => {
+                const office = t.roles_and_offices as { name_en?: string; duties_en?: string } | null;
+                return (
+                  <div key={t.id} className="rounded-xl bg-slate-50 p-3 text-xs space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold text-slate-900">{office?.name_en ?? 'Executive Office'}</span>
+                      <span className="text-[11px] text-slate-500">
+                        Tenure: {t.start_date} to {t.end_date}
+                      </span>
+                    </div>
+                    {office?.duties_en && <p className="text-slate-600">{office.duties_en}</p>}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Committee Financial Summary & Personal Contributions */}
         <section className="space-y-4">
@@ -164,42 +193,6 @@ async function ExecutiveContent() {
             <BankAccountCard compact />
           </div>
         </section>
-
-        {/* Full Executive + Member Features Navigation */}
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Link href="/executive/profile" className="rounded-2xl border border-emerald-200 bg-white p-4 hover:border-[var(--brand-green)]">
-            <p className="text-sm font-bold text-[var(--brand-green)]">Profile &amp; ID Card →</p>
-            <p className="text-xs text-slate-600 mt-0.5">Edit picture, details &amp; password</p>
-          </Link>
-          <Link href="/executive/accounts" className="rounded-2xl border border-emerald-200 bg-white p-4 hover:border-[var(--brand-green)]">
-            <p className="text-sm font-bold text-[var(--brand-green)]">Payments, Fines &amp; Balance →</p>
-            <p className="text-xs text-slate-600 mt-0.5">Dues, receipts &amp; history</p>
-          </Link>
-          <Link href="/executive/meetings" className="rounded-2xl border border-emerald-200 bg-white p-4 hover:border-[var(--brand-green)]">
-            <p className="text-sm font-bold text-[var(--brand-green)]">Meetings &amp; Attendance →</p>
-            <p className="text-xs text-slate-600 mt-0.5">Agendas, minutes &amp; LiveKit</p>
-          </Link>
-          <Link href="/executive/requests" className="rounded-2xl border border-emerald-200 bg-white p-4 hover:border-[var(--brand-green)]">
-            <p className="text-sm font-bold text-[var(--brand-green)]">Requests →</p>
-            <p className="text-xs text-slate-600 mt-0.5">Submit &amp; track requests</p>
-          </Link>
-          <Link href="/executive/qa" className="rounded-2xl border border-emerald-200 bg-white p-4 hover:border-[var(--brand-green)]">
-            <p className="text-sm font-bold text-[var(--brand-green)]">Q&amp;A Board →</p>
-            <p className="text-xs text-slate-600 mt-0.5">Moderated discussions</p>
-          </Link>
-          <Link href="/executive/voting" className="rounded-2xl border border-emerald-200 bg-white p-4 hover:border-[var(--brand-green)]">
-            <p className="text-sm font-bold text-[var(--brand-green)]">Voting &amp; Amendments →</p>
-            <p className="text-xs text-slate-600 mt-0.5">Secret ballot elections</p>
-          </Link>
-          <Link href="/executive/discipline" className="rounded-2xl border border-emerald-200 bg-white p-4 hover:border-[var(--brand-green)]">
-            <p className="text-sm font-bold text-[var(--brand-green)]">Discipline &amp; History →</p>
-            <p className="text-xs text-slate-600 mt-0.5">View record &amp; appeals</p>
-          </Link>
-          <Link href="/executive/certificates" className="rounded-2xl border border-emerald-200 bg-white p-4 hover:border-[var(--brand-green)]">
-            <p className="text-sm font-bold text-[var(--brand-green)]">Student Certificates →</p>
-            <p className="text-xs text-slate-600 mt-0.5">Issue online JPG / physical</p>
-          </Link>
-        </div>
 
         <div className="grid gap-6 lg:grid-cols-2">
           {/* Tasks */}

@@ -309,7 +309,11 @@ export async function createSubCommitteeAction(formData: FormData) {
   }
 
   revalidatePath('/admin/executives');
+  revalidatePath('/admin/sub-committees');
   revalidatePath('/member/sub-committees');
+  revalidatePath('/executive/sub-committees');
+  revalidatePath('/member');
+  revalidatePath('/executive');
 }
 
 export async function updateSubCommitteeAction(formData: FormData) {
@@ -332,7 +336,11 @@ export async function updateSubCommitteeAction(formData: FormData) {
     .eq('id', id);
 
   revalidatePath('/admin/executives');
+  revalidatePath('/admin/sub-committees');
   revalidatePath('/member/sub-committees');
+  revalidatePath('/executive/sub-committees');
+  revalidatePath('/member');
+  revalidatePath('/executive');
 }
 
 export async function removeSubCommitteeAction(formData: FormData) {
@@ -348,5 +356,9 @@ export async function removeSubCommitteeAction(formData: FormData) {
     .eq('id', id);
 
   revalidatePath('/admin/executives');
+  revalidatePath('/admin/sub-committees');
   revalidatePath('/member/sub-committees');
+  revalidatePath('/executive/sub-committees');
+  revalidatePath('/member');
+  revalidatePath('/executive');
 }

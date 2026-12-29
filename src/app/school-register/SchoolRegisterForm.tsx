@@ -3,6 +3,7 @@
 import { useActionState, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, School } from 'lucide-react';
+import { AgreementGate } from '@/components/AgreementGate';
 import { BankAccountCard } from '@/components/BankAccountCard';
 import { submitSchoolRegistrationAction, type SchoolRegState } from './actions';
 
@@ -19,15 +20,24 @@ export function SchoolRegisterForm({
   programs,
   programFeeDefault,
   studentFeeDefault,
+  agreementTitle,
+  agreementBody,
+  agreementVersion,
+  agreementToken,
 }: {
   programs: ProgramOption[];
   programFeeDefault: number;
   studentFeeDefault: number;
+  agreementTitle: string;
+  agreementBody: string;
+  agreementVersion: string;
+  agreementToken: string;
 }) {
   const [state, dispatch, pending] = useActionState(submitSchoolRegistrationAction, initialState);
   const [selectedProgramId, setSelectedProgramId] = useState('');
   const [studentCount, setStudentCount] = useState(0);
   const [amountPaid, setAmountPaid] = useState(0);
+  const [schoolType, setSchoolType] = useState('');
 
   const total = (selectedProgramId ? programFeeDefault : 0) + Math.max(studentCount, 0) * studentFeeDefault;
   const balance = Math.max(total - Math.max(amountPaid, 0), 0);
@@ -43,6 +53,7 @@ export function SchoolRegisterForm({
           <span>Back to Home</span>
         </Link>
 
+        <AgreementGate title={agreementTitle} body={agreementBody} version={agreementVersion}>
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8 space-y-6">
           <div>
             <div className="flex items-center gap-2.5 text-[var(--brand-green)]">
@@ -83,6 +94,7 @@ export function SchoolRegisterForm({
           )}
 
           <form action={dispatch} className="space-y-6">
+            <input type="hidden" name="agreement_token" value={agreementToken} />
             {/* Section 1: School Details */}
             <fieldset className="space-y-4 rounded-xl border border-slate-200 p-4">
               <legend className="px-2 text-sm font-bold text-[var(--brand-green)]">1. School Details</legend>
@@ -101,12 +113,15 @@ export function SchoolRegisterForm({
               <div className="grid gap-4 sm:grid-cols-3">
                 <div>
                   <label htmlFor="school_type" className="block text-xs font-semibold text-slate-700">School Type *</label>
-                  <select id="school_type" name="school_type" required className="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
+                  <select id="school_type" name="school_type" required value={schoolType} onChange={(e) => setSchoolType(e.target.value)} className="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm bg-white">
                     <option value="">Select...</option>
                     <option value="Islamiyya">Islamiyya</option>
                     <option value="Tahfiz">Tahfiz</option>
-                    <option value="Other">Other</option>
+                    <option value="Other">Other (Specify)</option>
                   </select>
+                  {schoolType === 'Other' && (
+                    <input name="school_type_other" required placeholder="Please specify school type" className="mt-2 block w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                  )}
                 </div>
                 <div>
                   <label htmlFor="established_year" className="block text-xs font-semibold text-slate-700">Year Established</label>
@@ -267,8 +282,8 @@ export function SchoolRegisterForm({
                   />
                 </div>
                 <div>
-                  <label htmlFor="receipt_file" className="block text-xs font-semibold text-slate-700">Receipt Upload</label>
-                  <input id="receipt_file" name="receipt_file" type="file" accept="image/*,.pdf" className="mt-1 block w-full text-xs" />
+                  <label htmlFor="receipt_file" className="block text-xs font-semibold text-slate-700">Receipt Upload (JPEG/PNG, max 2MB)</label>
+                  <input id="receipt_file" name="receipt_file" type="file" accept="image/jpeg,image/png" className="mt-1 block w-full text-xs" />
                 </div>
               </div>
 
@@ -301,6 +316,7 @@ export function SchoolRegisterForm({
             </button>
           </form>
         </div>
+        </AgreementGate>
       </div>
     </div>
   );
