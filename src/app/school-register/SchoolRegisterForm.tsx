@@ -45,13 +45,21 @@ export function SchoolRegisterForm({
   return (
     <div className="min-h-screen bg-[var(--surface-muted)] px-4 py-8 sm:px-6">
       <div className="mx-auto max-w-3xl space-y-5">
-        <Link
-          href="/"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-[var(--brand-green)]"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          <span>Back to Home</span>
-        </Link>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-[var(--brand-green)]"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>Back to Home</span>
+          </Link>
+          <Link
+            href="/login"
+            className="rounded-xl border border-emerald-200 bg-white px-3.5 py-1.5 text-xs font-semibold text-[var(--brand-green)] hover:bg-emerald-50"
+          >
+            School Login →
+          </Link>
+        </div>
 
         <AgreementGate title={agreementTitle} body={agreementBody} version={agreementVersion}>
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs sm:p-8 space-y-6">
@@ -72,6 +80,7 @@ export function SchoolRegisterForm({
               {state.details && (
                 <div className="rounded-lg border border-emerald-200 bg-white p-3 text-xs space-y-1 text-slate-700">
                   <p className="font-bold text-slate-900">Submitted Registration Summary (Status: Pending):</p>
+                  <p><strong>Reference Number:</strong> <span className="font-mono font-bold text-[var(--brand-green)]">{state.details.registrationRef}</span></p>
                   <p><strong>School:</strong> {state.details.name} {state.details.nameAr ? `(${state.details.nameAr})` : ''}</p>
                   <p><strong>Type:</strong> {state.details.schoolType} · <strong>Year:</strong> {state.details.establishedYear || '—'}</p>
                   <p><strong>Location:</strong> {state.details.address}, {state.details.area}, {state.details.lga}</p>

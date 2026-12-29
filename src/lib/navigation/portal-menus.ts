@@ -8,6 +8,7 @@ export const ADMIN_PORTAL_MENU: PortalMenuItem[] = [
   { label: 'Dashboard Overview', href: '/admin' },
   { label: 'News, Media & CMS', href: '/admin/cms' },
   { label: 'Members & Applications', href: '/admin/members' },
+  { label: 'School Registrations', href: '/admin/schools' },
   { label: 'Executives, Tasks & Reports', href: '/admin/executives' },
   { label: 'Sub-Committees & Chat', href: '/admin/sub-committees' },
   { label: 'Schools, Subjects & Scores', href: '/admin/programs' },

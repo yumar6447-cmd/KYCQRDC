@@ -27,6 +27,35 @@ async function requireSuperAdmin() {
   return { user, profile, supabase };
 }
 
+export async function verifySchoolPaymentAction(formData: FormData) {
+  const ctx = await requireSuperAdmin();
+  const admin = createAdminClient();
+  if (!ctx || !admin) return;
+
+  const schoolId = String(formData.get('school_id') ?? '');
+  if (!schoolId) return;
+
+  await admin
+    .from('schools')
+    .update({
+      payment_verified: true,
+      payment_verified_by: ctx.profile.id,
+      payment_verified_at: new Date().toISOString(),
+    })
+    .eq('id', schoolId);
+
+  await writeAuditLog({
+    actorUserId: ctx.user.id,
+    actorProfileId: ctx.profile.id,
+    action: 'verify_school_payment',
+    targetTable: 'schools',
+    targetId: schoolId,
+  });
+
+  revalidatePath('/admin/schools');
+  revalidatePath('/admin/programs');
+}
+
 export async function decideSchoolAction(formData: FormData) {
   const ctx = await requireSuperAdmin();
   const admin = createAdminClient();
@@ -114,6 +143,8 @@ export async function decideSchoolAction(formData: FormData) {
         subject: 'KYCQRDC School Registration Approved!',
         html: `<p>Assalamu Alaikum,</p><p><strong>${school.name}</strong> has been approved!</p><p><strong>School ID:</strong> ${school.school_code ?? schoolCode}<br/><strong>Username:</strong> ${school.school_code ?? schoolCode} or ${school.email}</p><p>Create your password using this secure link: <a href="${setupLink}">Create Your Password</a></p>`,
       });
+      revalidatePath('/admin/programs');
+      revalidatePath('/admin/schools');
     }
   } else {
     await admin
@@ -143,6 +174,7 @@ export async function decideSchoolAction(formData: FormData) {
   });
 
   revalidatePath('/admin/programs');
+  revalidatePath('/admin/schools');
 }
 
 export async function createProgramAction(formData: FormData) {

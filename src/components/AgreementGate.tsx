@@ -76,7 +76,7 @@ export function AgreementGate({
           <h2 className="mt-2 text-lg font-extrabold text-slate-900">{title}</h2>
         </div>
         <Link
-          href="/bylaw"
+          href="/bye-law"
           target="_blank"
           className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-[var(--brand-green)] hover:bg-emerald-50"
         >

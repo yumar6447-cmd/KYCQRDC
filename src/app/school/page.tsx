@@ -29,13 +29,10 @@ async function SchoolContent() {
     .maybeSingle();
 
   if (!school) {
-    return (
-      <PortalShell title="School Portal" roleBadge="School" userName={user.email ?? 'School'}>
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-600">
-          No school record linked to this account yet.
-        </div>
-      </PortalShell>
-    );
+    redirect('/login?error=school_not_found');
+  }
+  if (school.status !== 'approved') {
+    redirect('/login?error=school_not_approved');
   }
 
   const [{ data: programs }, { data: requests }, { data: students }, { data: payments }, { data: scores }] =

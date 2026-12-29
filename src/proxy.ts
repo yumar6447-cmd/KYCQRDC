@@ -32,7 +32,9 @@ export async function proxy(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   const pathname = request.nextUrl.pathname;
-  const isProtected = PROTECTED_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+  const isProtectedPath = (prefix: string) =>
+    pathname === prefix || pathname.startsWith(`${prefix}/`);
+  const isProtected = PROTECTED_PREFIXES.some(isProtectedPath);
 
   if (isProtected && !user) {
     const loginUrl = new URL('/login', request.url);
@@ -53,15 +55,15 @@ export async function proxy(request: NextRequest) {
       return NextResponse.redirect(loginUrl);
     }
 
-    if (pathname.startsWith('/admin') && profile.role_type !== 'super_admin') {
+    if (isProtectedPath('/admin') && profile.role_type !== 'super_admin') {
       return NextResponse.redirect(new URL('/login?error=unauthorized', request.url));
     }
 
-    if (pathname.startsWith('/member') && profile.role_type === 'executive') {
+    if (isProtectedPath('/member') && profile.role_type === 'executive') {
       return NextResponse.redirect(new URL('/executive', request.url));
     }
 
-    if (pathname.startsWith('/executive')) {
+    if (isProtectedPath('/executive')) {
       if (profile.role_type !== 'super_admin') {
         const { data: profRow } = await supabase
           .from('profiles')
@@ -82,12 +84,24 @@ export async function proxy(request: NextRequest) {
       }
     }
 
-    if (pathname.startsWith('/school') && !['school', 'super_admin'].includes(profile.role_type)) {
-      return NextResponse.redirect(new URL('/login?error=unauthorized', request.url));
+    if (isProtectedPath('/school')) {
+      if (!['school', 'super_admin'].includes(profile.role_type)) {
+        return NextResponse.redirect(new URL('/login?error=unauthorized', request.url));
+      }
+      if (profile.role_type === 'school') {
+        const { data: sch } = await supabase
+          .from('schools')
+          .select('status')
+          .eq('user_id', user.id)
+          .maybeSingle();
+        if (!sch || sch.status !== 'approved') {
+          return NextResponse.redirect(new URL('/login?error=school_not_approved', request.url));
+        }
+      }
     }
 
     // Enforce 2FA (AAL2) for Super Admin on /admin/* (except /admin/security for initial enrollment)
-    if (pathname.startsWith('/admin') && !pathname.startsWith('/admin/security')) {
+    if (isProtectedPath('/admin') && !pathname.startsWith('/admin/security')) {
       const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
       if (aal && aal.currentLevel !== 'aal2') {
         return NextResponse.redirect(new URL('/admin/security?mfa=required', request.url));

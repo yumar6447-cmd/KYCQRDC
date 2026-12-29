@@ -11,6 +11,7 @@ export interface SchoolRegState {
   success?: string;
   error?: string;
   details?: {
+    registrationRef: string;
     name: string;
     nameAr?: string;
     schoolType: string;
@@ -170,9 +171,12 @@ export async function submitSchoolRegistrationAction(
   const amountPaid = Math.max(paymentAmount, 0);
   const balance = Math.max(totalFee - amountPaid, 0);
 
+  const registrationRef = `SCH-REF-${new Date().getFullYear()}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
+
   const { data: schoolRow, error } = await db
     .from('schools')
     .insert({
+      registration_ref: registrationRef,
       name,
       name_ar: nameAr || null,
       logo_url: logoUrl,
@@ -228,14 +232,14 @@ export async function submitSchoolRegistrationAction(
 
   await sendEmail({
     to: email,
-    subject: 'KYCQRDC School Registration Received (Pending Approval)',
-    html: `<p>Assalamu Alaikum,</p><p>The registration for <strong>${name}</strong> has been received and set to <strong>Pending</strong>. Super Admin will verify your details and payment, then send an approval or rejection email.</p>`,
+    subject: `KYCQRDC School Registration Pending Approval (${registrationRef})`,
+    html: `<p>Assalamu Alaikum,</p><p>Your registration for <strong>${name}</strong> is pending Super Admin approval.</p><p><strong>Reference Number:</strong> ${registrationRef}</p><p>Once Super Admin verifies your details and payment, you will receive an approval email with your School ID and a secure link to create your password.</p>`,
   });
 
   return {
-    success:
-      'Your school registration has been submitted (Status: Pending). A confirmation email has been sent. Once Super Admin verifies your details and payment, you will receive your School ID and a secure link to create your password.',
+    success: `Your registration is pending Super Admin approval. Reference Number: ${registrationRef}. A confirmation email has been sent to ${email}.`,
     details: {
+      registrationRef,
       name,
       nameAr: nameAr || undefined,
       schoolType,
