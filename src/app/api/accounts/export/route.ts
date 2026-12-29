@@ -15,6 +15,33 @@ export async function GET() {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('id, role_type')
+    .eq('user_id', user.id)
+    .maybeSingle();
+
+  if (!profile) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  }
+
+  let allowed = profile.role_type === 'super_admin';
+  if (!allowed && profile.role_type === 'executive') {
+    const { data: tenures } = await supabase
+      .from('office_tenures')
+      .select('roles_and_offices ( slug )')
+      .eq('profile_id', profile.id)
+      .eq('is_active', true);
+    allowed = (tenures ?? []).some((t) => {
+      const slug = (t.roles_and_offices as { slug?: string } | null)?.slug;
+      return slug === 'financial_secretary' || slug === 'treasurer' || slug === 'auditor';
+    });
+  }
+
+  if (!allowed) {
+    return NextResponse.json({ error: 'Forbidden: Finance or Super Admin access required.' }, { status: 403 });
+  }
+
   const [{ data: payments }, { data: expenses }] = await Promise.all([
     supabase
       .from('payments')

@@ -54,7 +54,7 @@ async function MediaAlbumsList() {
                   </div>
                   {item.media_type === 'image' && (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={item.url} alt={item.title ?? 'KYCQRDC Media'} className="h-40 w-full rounded-lg object-cover" />
+                    <img src={item.url} alt={item.title ?? 'KYCQRDC Media'} loading="lazy" decoding="async" className="h-40 w-full rounded-lg object-cover" />
                   )}
                   {item.media_type === 'video' && (
                     <video src={item.url} controls preload="metadata" className="h-40 w-full rounded-lg bg-black" />

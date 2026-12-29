@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { PortalShell } from '@/components/PortalShell';
 import { ADMIN_PORTAL_MENU } from '@/lib/navigation/portal-menus';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { BackupRestorePanel } from '@/components/BackupRestorePanel';
 import { updateSystemSettingAction } from './actions';
 
 async function AdminSettingsContent() {
@@ -21,10 +23,13 @@ async function AdminSettingsContent() {
     .maybeSingle();
   if (!profile || profile.role_type !== 'super_admin') redirect('/login');
 
-  const [{ data: settings }, { data: logs }] = await Promise.all([
+  const admin = createAdminClient();
+  const [{ data: settings }, { data: logs }, snapshotsRes] = await Promise.all([
     supabase.from('system_settings').select('*').order('category').order('key'),
     supabase.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(25),
+    admin ? admin.storage.from('backups').list('', { limit: 10, sortBy: { column: 'created_at', order: 'desc' } }) : Promise.resolve({ data: [] }),
   ]);
+  const recentSnapshots = (snapshotsRes.data ?? []).map((f) => ({ name: f.name, created_at: f.created_at ?? undefined }));
 
   return (
     <PortalShell title="Settings, Backups & Audit Logs" roleBadge="Super Admin" userName={profile.full_name} menuItems={ADMIN_PORTAL_MENU}>
@@ -41,6 +46,7 @@ async function AdminSettingsContent() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
+        <BackupRestorePanel recentSnapshots={recentSnapshots} />
         <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
           <h2 className="text-base font-bold text-slate-900">Configurable Rules &amp; Amounts</h2>
           <p className="text-xs text-slate-500">Edit any fee, fine, or rule without changing code.</p>

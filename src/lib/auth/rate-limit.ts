@@ -3,7 +3,10 @@ import { createAdminClient } from '@/lib/supabase/admin';
 const MAX_FAILED_ATTEMPTS = 5;
 const WINDOW_MINUTES = 15;
 
-export async function checkLoginRateLimit(identifier: string): Promise<{
+export async function checkLoginRateLimit(
+  identifier: string,
+  ipAddress?: string
+): Promise<{
   allowed: boolean;
   remaining: number;
   retryAfterMinutes?: number;
@@ -14,18 +17,28 @@ export async function checkLoginRateLimit(identifier: string): Promise<{
   }
 
   const cutoff = new Date(Date.now() - WINDOW_MINUTES * 60 * 1000).toISOString();
-  const { count, error } = await admin
-    .from('login_attempts')
-    .select('*', { count: 'exact', head: true })
-    .eq('identifier', identifier.toLowerCase())
-    .eq('succeeded', false)
-    .gte('attempted_at', cutoff);
+  const [{ count: idCount, error: idErr }, { count: ipCount }] = await Promise.all([
+    admin
+      .from('login_attempts')
+      .select('*', { count: 'exact', head: true })
+      .eq('identifier', identifier.toLowerCase())
+      .eq('succeeded', false)
+      .gte('attempted_at', cutoff),
+    ipAddress && ipAddress !== 'unknown'
+      ? admin
+          .from('login_attempts')
+          .select('*', { count: 'exact', head: true })
+          .eq('ip_address', ipAddress)
+          .eq('succeeded', false)
+          .gte('attempted_at', cutoff)
+      : Promise.resolve({ count: 0 }),
+  ]);
 
-  if (error || count === null) {
+  if (idErr || idCount === null) {
     return { allowed: true, remaining: MAX_FAILED_ATTEMPTS };
   }
 
-  if (count >= MAX_FAILED_ATTEMPTS) {
+  if (idCount >= MAX_FAILED_ATTEMPTS || (ipCount ?? 0) >= MAX_FAILED_ATTEMPTS * 3) {
     return {
       allowed: false,
       remaining: 0,
@@ -35,7 +48,7 @@ export async function checkLoginRateLimit(identifier: string): Promise<{
 
   return {
     allowed: true,
-    remaining: MAX_FAILED_ATTEMPTS - count,
+    remaining: MAX_FAILED_ATTEMPTS - idCount,
   };
 }
 

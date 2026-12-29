@@ -3,6 +3,7 @@ import Image from 'next/image';
 import { LogOut } from 'lucide-react';
 import { signOutAction } from '@/app/login/actions';
 import { PortalMenu } from '@/components/PortalMenu';
+import { PortalHelpBar } from '@/components/PortalHelpBar';
 import type { PortalMenuItem } from '@/lib/navigation/portal-menus';
 
 export function PortalShell({
@@ -50,7 +51,22 @@ export function PortalShell({
           </form>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">{children}</main>
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
+        {menuItems && menuItems.length > 0 && (
+          <PortalHelpBar
+            roleKey={
+              title.toLowerCase().includes('admin')
+                ? 'admin'
+                : title.toLowerCase().includes('executive')
+                ? 'executive'
+                : roleBadge.toLowerCase().includes('sch') || title.toLowerCase().includes('school')
+                ? 'school'
+                : 'member'
+            }
+          />
+        )}
+        {children}
+      </main>
     </div>
   );
 }

@@ -53,6 +53,14 @@ export interface Dictionary {
       super_admin: string;
     };
   };
+  portal?: {
+    menu: string;
+    signOut: string;
+    quickGuide: string;
+    contactSupport: string;
+    emptyState: string;
+    saving: string;
+  };
   reviewNotice?: string;
 }
 
@@ -111,6 +119,14 @@ export const dictionaries: Record<Locale, Dictionary> = {
         super_admin: 'Super Admin',
       },
     },
+    portal: {
+      menu: 'Menu',
+      signOut: 'Sign Out',
+      quickGuide: 'Quick Guide',
+      contactSupport: 'Contact Support',
+      emptyState: 'No records found yet.',
+      saving: 'Saving...',
+    },
   },
   ha: {
     orgShort: 'KYCQRDC',
@@ -165,6 +181,14 @@ export const dictionaries: Record<Locale, Dictionary> = {
         school: 'Makaranta',
         super_admin: 'Super Admin',
       },
+    },
+    portal: {
+      menu: 'Menu',
+      signOut: 'Fita',
+      quickGuide: 'Jagora',
+      contactSupport: 'Tuntubi Tallafi',
+      emptyState: 'Babu bayanai tukuna.',
+      saving: 'Ana adanawa...',
     },
     reviewNotice: 'Hausa text pending human review by committee.',
   },

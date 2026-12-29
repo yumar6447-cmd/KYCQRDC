@@ -40,7 +40,7 @@ async function AdminAccountsContent() {
     .select('id, full_name, role_type')
     .eq('user_id', user.id)
     .maybeSingle();
-  if (!profile) redirect('/login');
+  if (!profile || profile.role_type !== 'super_admin') redirect('/login');
 
   const db = createAdminClient() ?? supabase;
   const [

@@ -75,7 +75,7 @@ export async function signInAction(
   const hdrs = await headers();
   const ip = hdrs.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown';
 
-  const rate = await checkLoginRateLimit(email);
+  const rate = await checkLoginRateLimit(email, ip);
   if (!rate.allowed) {
     return {
       error: `Too many failed login attempts. Please wait ${rate.retryAfterMinutes} minutes before trying again.`,
