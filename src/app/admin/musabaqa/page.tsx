@@ -16,7 +16,12 @@ import {
   toggleRankingsReleaseAction,
 } from './actions';
 
-async function AdminMusabaqaContent({ selectedProgramId }: { selectedProgramId?: string }) {
+async function AdminMusabaqaContent({
+  searchParamsPromise,
+}: {
+  searchParamsPromise: Promise<{ programId?: string }>;
+}) {
+  const { programId: selectedProgramId } = await searchParamsPromise;
   if (!isSupabaseConfigured()) redirect('/login');
   const supabase = await createClient();
   const {
@@ -315,15 +320,14 @@ async function AdminMusabaqaContent({ selectedProgramId }: { selectedProgramId?:
   );
 }
 
-export default async function AdminMusabaqaPage({
+export default function AdminMusabaqaPage({
   searchParams,
 }: {
   searchParams: Promise<{ programId?: string }>;
 }) {
-  const { programId } = await searchParams;
   return (
     <Suspense fallback={<div className="min-h-screen bg-[var(--surface-muted)]" />}>
-      <AdminMusabaqaContent selectedProgramId={programId} />
+      <AdminMusabaqaContent searchParamsPromise={searchParams} />
     </Suspense>
   );
 }

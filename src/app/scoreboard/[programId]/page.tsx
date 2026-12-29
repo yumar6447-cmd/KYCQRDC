@@ -4,7 +4,12 @@ import { getLocaleContext } from '@/lib/i18n/server';
 import { getMusabaqaScoreboard } from '@/lib/musabaqa/scoreboard';
 import { ScoreboardProjectorClient } from '@/components/ScoreboardProjectorClient';
 
-async function ScoreboardContent({ programId }: { programId: string }) {
+async function ScoreboardContent({
+  paramsPromise,
+}: {
+  paramsPromise: Promise<{ programId: string }>;
+}) {
+  const { programId } = await paramsPromise;
   await connection();
   const [{ locale }, initialData] = await Promise.all([
     getLocaleContext(),
@@ -28,15 +33,14 @@ async function ScoreboardContent({ programId }: { programId: string }) {
   );
 }
 
-export default async function ScoreboardPage({
+export default function ScoreboardPage({
   params,
 }: {
   params: Promise<{ programId: string }>;
 }) {
-  const { programId } = await params;
   return (
     <Suspense fallback={<div className="min-h-screen bg-slate-950" />}>
-      <ScoreboardContent programId={programId} />
+      <ScoreboardContent paramsPromise={params} />
     </Suspense>
   );
 }

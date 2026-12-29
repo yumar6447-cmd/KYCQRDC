@@ -4,7 +4,12 @@ import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { PortalShell } from '@/components/PortalShell';
 import { LiveKitMeetingRoom } from '@/components/LiveKitMeetingRoom';
 
-async function MeetingRoomContent({ meetingId }: { meetingId: string }) {
+async function MeetingRoomContent({
+  paramsPromise,
+}: {
+  paramsPromise: Promise<{ id: string }>;
+}) {
+  const { id: meetingId } = await paramsPromise;
   if (!isSupabaseConfigured()) redirect('/login');
   const supabase = await createClient();
   const {
@@ -53,15 +58,14 @@ async function MeetingRoomContent({ meetingId }: { meetingId: string }) {
   );
 }
 
-export default async function MeetingRoomPage({
+export default function MeetingRoomPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const { id } = await params;
   return (
     <Suspense fallback={<div className="min-h-screen bg-[var(--surface-muted)]" />}>
-      <MeetingRoomContent meetingId={id} />
+      <MeetingRoomContent paramsPromise={params} />
     </Suspense>
   );
 }
