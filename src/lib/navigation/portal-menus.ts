@@ -16,6 +16,7 @@ export const ADMIN_PORTAL_MENU: PortalMenuItem[] = [
   { label: 'Live Musabaqa Scoreboard', href: '/admin/musabaqa' },
   { label: 'Programs Manager (Archive)', href: '/admin/programs/manage' },
   { label: 'Accounts, Fees & Audit', href: '/admin/accounts' },
+  { label: 'External Contributions', href: '/admin/contributions' },
   { label: 'Meetings, Discipline, Q&A & Voting', href: '/admin/governance' },
   { label: 'Settings, Backups & Logs', href: '/admin/settings' },
 ];

@@ -140,25 +140,42 @@ async function MemberAccountsContent() {
           </div>
         </section>
 
-        {/* Payment Receipts */}
+        {/* Payment Receipts & Contributions */}
         <section className="rounded-2xl border border-slate-200 bg-white p-6">
-          <h2 className="text-base font-bold text-slate-900">My Payment Receipts</h2>
+          <h2 className="text-base font-bold text-slate-900">My Payment Receipts &amp; Contributions</h2>
           <div className="mt-3 space-y-2 text-xs">
-            {(payments ?? []).map((p) => (
-              <div key={p.id} className="flex flex-wrap items-center justify-between border-b border-slate-100 pb-2">
+            {visiblePayments.map((p) => (
+              <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
                 <div>
                   <p className="font-semibold text-slate-900">
                     Receipt #{p.receipt_no} — ₦{Number(p.amount).toLocaleString()}
+                    {p.payer_type === 'external' ? ' (External Contribution)' : ''}
                   </p>
                   <p className="text-slate-500">
                     Method: {p.method.replace('_', ' ')} · Ref: {p.reference}
+                    {p.contribution_purpose
+                      ? ` · Purpose: ${
+                          p.contribution_purpose === 'Other' && p.contribution_purpose_other
+                            ? `Other: ${p.contribution_purpose_other}`
+                            : p.contribution_purpose
+                        }`
+                      : ''}
+                    {p.contribution_mode === 'voluntary' ? ' · Voluntary' : ''}
                   </p>
+                  {p.description && <p className="text-slate-600 mt-0.5">{p.description}</p>}
+                  {p.receipt_url && (
+                    <a href={p.receipt_url} target="_blank" rel="noreferrer" className="text-[var(--brand-green)] underline font-semibold">
+                      View Receipt
+                    </a>
+                  )}
                 </div>
-                <span className="capitalize font-semibold text-[var(--brand-green)]">{p.status}</span>
+                <span className={`capitalize font-semibold ${p.status === 'recorded' ? 'text-[var(--brand-green)]' : 'text-red-600'}`}>
+                  {p.status}
+                </span>
               </div>
             ))}
-            {(payments ?? []).length === 0 && (
-              <p className="text-xs text-slate-500">No payments recorded yet.</p>
+            {visiblePayments.length === 0 && (
+              <p className="text-xs text-slate-500">No payments or contributions recorded yet.</p>
             )}
           </div>
         </section>
