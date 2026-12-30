@@ -998,6 +998,8 @@ DROP TRIGGER IF EXISTS trg_no_delete_expenses ON public.expenses;
 CREATE TRIGGER trg_no_delete_expenses BEFORE DELETE ON public.expenses FOR EACH ROW EXECUTE FUNCTION public.prevent_financial_delete();
 
 -- Committee Financial Summary Function (safe for all authenticated members)
+DROP FUNCTION IF EXISTS public.get_committee_financial_summary();
+
 CREATE OR REPLACE FUNCTION public.get_committee_financial_summary()
 RETURNS TABLE (
   total_income NUMERIC,
@@ -1999,6 +2001,8 @@ ALTER TABLE public.payments
 ALTER TABLE public.payments
   ADD CONSTRAINT payments_payer_type_check
   CHECK (payer_type IN ('member', 'school', 'external', 'internal'));
+
+DROP FUNCTION IF EXISTS public.get_committee_financial_summary();
 
 CREATE OR REPLACE FUNCTION public.get_committee_financial_summary()
 RETURNS TABLE (

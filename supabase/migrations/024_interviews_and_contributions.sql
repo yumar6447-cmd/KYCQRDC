@@ -93,6 +93,8 @@ ALTER TABLE public.payments
   ADD CONSTRAINT payments_payer_type_check
   CHECK (payer_type IN ('member', 'school', 'external', 'internal'));
 
+DROP FUNCTION IF EXISTS public.get_committee_financial_summary();
+
 CREATE OR REPLACE FUNCTION public.get_committee_financial_summary()
 RETURNS TABLE (
   total_income NUMERIC,
