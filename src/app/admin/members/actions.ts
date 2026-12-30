@@ -42,10 +42,20 @@ export async function approveApplicationAction(formData: FormData) {
     .from('member_applications')
     .select('*')
     .eq('id', appId)
-    .eq('status', 'pending')
+    .in('status', ['pending', 'interview_scheduled', 'interview_completed'])
     .maybeSingle();
 
   if (!app) return;
+
+  const { data: reqSetting } = await admin
+    .from('system_settings')
+    .select('value')
+    .eq('key', 'interview_required_before_approval')
+    .maybeSingle();
+  const interviewRequired = (reqSetting?.value as { enabled?: boolean } | null)?.enabled ?? true;
+  if (interviewRequired && app.status !== 'interview_completed') {
+    return;
+  }
 
   // Generate membership number via DB function
   const { data: memNoData } = await admin.rpc('generate_membership_no');

@@ -8,6 +8,7 @@ export const ADMIN_PORTAL_MENU: PortalMenuItem[] = [
   { label: 'Dashboard Overview', href: '/admin' },
   { label: 'News, Media & CMS', href: '/admin/cms' },
   { label: 'Members & Applications', href: '/admin/members' },
+  { label: 'Member Interviews', href: '/admin/interviews' },
   { label: 'School Registrations', href: '/admin/schools' },
   { label: 'Executives, Tasks & Reports', href: '/admin/executives' },
   { label: 'Sub-Committees & Chat', href: '/admin/sub-committees' },
@@ -19,7 +20,7 @@ export const ADMIN_PORTAL_MENU: PortalMenuItem[] = [
   { label: 'Settings, Backups & Logs', href: '/admin/settings' },
 ];
 
-export function getMemberPortalMenu(hasSubCommittee: boolean, isJudge = false): PortalMenuItem[] {
+export function getMemberPortalMenu(hasSubCommittee: boolean, isJudge = false, isInterviewPanel = false): PortalMenuItem[] {
   const items: PortalMenuItem[] = [
     { label: 'Dashboard Overview', href: '/member' },
     { label: 'Profile & ID Card', href: '/member/profile' },
@@ -37,10 +38,13 @@ export function getMemberPortalMenu(hasSubCommittee: boolean, isJudge = false): 
   if (isJudge) {
     items.push({ label: 'Musabaqa Judging', href: '/judge' });
   }
+  if (isInterviewPanel) {
+    items.push({ label: 'Interview Panel', href: '/member/interviews' });
+  }
   return items;
 }
 
-export function getExecutivePortalMenu(hasSubCommittee: boolean, isJudge = false): PortalMenuItem[] {
+export function getExecutivePortalMenu(hasSubCommittee: boolean, isJudge = false, isInterviewPanel = false): PortalMenuItem[] {
   const items: PortalMenuItem[] = [
     { label: 'Executive Dashboard', href: '/executive' },
     { label: 'Profile & ID Card', href: '/executive/profile' },
@@ -57,6 +61,9 @@ export function getExecutivePortalMenu(hasSubCommittee: boolean, isJudge = false
   }
   if (isJudge) {
     items.push({ label: 'Musabaqa Judging', href: '/judge' });
+  }
+  if (isInterviewPanel) {
+    items.push({ label: 'Interview Panel', href: '/executive/interviews' });
   }
   return items;
 }

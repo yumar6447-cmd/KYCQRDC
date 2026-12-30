@@ -36,11 +36,11 @@ async function MembersAdminContent() {
   if (!profile || profile.role_type !== 'super_admin') redirect('/login');
 
   const db = createAdminClient() ?? supabase;
-  const [{ data: applications }, { data: members }, { data: editRequests }] = await Promise.all([
+  const [{ data: applications }, { data: members }, { data: editRequests }, { data: interviewSetting }] = await Promise.all([
     db
       .from('member_applications')
       .select('*')
-      .eq('status', 'pending')
+      .in('status', ['pending', 'interview_scheduled', 'interview_completed'])
       .order('created_at', { ascending: true }),
     db
       .from('profiles')
@@ -53,7 +53,14 @@ async function MembersAdminContent() {
       .select('*, profiles!profile_edit_requests_profile_id_fkey ( full_name, email )')
       .eq('status', 'pending')
       .order('created_at', { ascending: true }),
+    db
+      .from('system_settings')
+      .select('value')
+      .eq('key', 'interview_required_before_approval')
+      .maybeSingle(),
   ]);
+
+  const interviewRequired = (interviewSetting?.value as { enabled?: boolean } | null)?.enabled ?? true;
 
   const adminAccounts = (members ?? []).filter((m) => m.role_type === 'super_admin');
 
@@ -156,13 +163,19 @@ async function MembersAdminContent() {
               <div key={app.id} className="rounded-xl border border-slate-200 bg-slate-50 p-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <p className="font-bold text-slate-900">{app.full_name}</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-bold text-slate-900">{app.full_name}</p>
+                      <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold uppercase text-[var(--brand-green)] border border-emerald-200">
+                        {app.status.replace('_', ' ')}
+                      </span>
+                    </div>
                     <p className="text-xs text-slate-600">
                       {app.email} · {app.phone} · DOB: {app.dob} ({app.gender})
                     </p>
                     {app.is_under_18 && (
                       <p className="mt-1 text-xs font-semibold text-amber-800">
-                        Under-18 Guardian: {app.guardian_name} ({app.guardian_phone})
+                        Under-18 Guardian: {app.guardian_name} ({app.guardian_phone}
+                        {app.guardian_email ? `, ${app.guardian_email}` : ''})
                       </p>
                     )}
                     <p className="mt-2 text-xs text-slate-700">{app.reason_for_joining}</p>
@@ -170,15 +183,24 @@ async function MembersAdminContent() {
                 </div>
 
                 <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <form action={approveApplicationAction}>
-                    <input type="hidden" name="application_id" value={app.id} />
-                    <button
-                      type="submit"
-                      className="rounded-lg bg-[var(--brand-green)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[var(--brand-green-dark)]"
+                  {interviewRequired && app.status !== 'interview_completed' ? (
+                    <Link
+                      href="/admin/interviews"
+                      className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100"
                     >
-                      Approve &amp; Send Invite
-                    </button>
-                  </form>
+                      Schedule / Complete Interview First →
+                    </Link>
+                  ) : (
+                    <form action={approveApplicationAction}>
+                      <input type="hidden" name="application_id" value={app.id} />
+                      <button
+                        type="submit"
+                        className="rounded-lg bg-[var(--brand-green)] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[var(--brand-green-dark)]"
+                      >
+                        Approve &amp; Send Invite
+                      </button>
+                    </form>
+                  )}
 
                   <form action={rejectApplicationAction} className="flex items-center gap-2">
                     <input type="hidden" name="application_id" value={app.id} />

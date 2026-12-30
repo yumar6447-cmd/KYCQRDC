@@ -85,6 +85,7 @@ export async function submitMemberApplicationAction(
 
   const guardianName = String(formData.get('guardian_name') ?? '').trim();
   const guardianPhone = String(formData.get('guardian_phone') ?? '').trim();
+  const guardianEmail = String(formData.get('guardian_email') ?? '').trim().toLowerCase();
   const guardianConsent = formData.get('guardian_consent') === 'on';
 
   const declarationAgreed = formData.get('declaration_agreed') === 'on';
@@ -200,6 +201,7 @@ export async function submitMemberApplicationAction(
     is_under_18: isUnder18,
     guardian_name: isUnder18 ? guardianName : null,
     guardian_phone: isUnder18 ? guardianPhone : null,
+    guardian_email: isUnder18 && guardianEmail ? guardianEmail : null,
     guardian_consent: isUnder18 ? guardianConsent : false,
     declaration_name: declarationName,
     declaration_date: declarationDate,

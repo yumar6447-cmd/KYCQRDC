@@ -25,7 +25,7 @@ async function MemberContent() {
   if (!profile) redirect('/login');
   if (profile.role_type === 'executive') redirect('/executive');
 
-  const [{ data: summaryRows }, { data: invoices }, { data: payments }, hasSubCommittee, { count: judgeCount }] = await Promise.all([
+  const [{ data: summaryRows }, { data: invoices }, { data: payments }, hasSubCommittee, { count: judgeCount }, { count: panelCount }] = await Promise.all([
     supabase.rpc('get_committee_financial_summary'),
     supabase
       .from('invoices_and_charges')
@@ -42,6 +42,10 @@ async function MemberContent() {
       .from('musabaqa_judge_assignments')
       .select('id', { count: 'exact', head: true })
       .eq('judge_profile_id', profile.id),
+    supabase
+      .from('member_interviews')
+      .select('id', { count: 'exact', head: true })
+      .contains('panel_member_ids', [profile.id]),
   ]);
 
   const summary = (summaryRows?.[0] as { total_income?: number; total_spent?: number; current_balance?: number } | undefined) ?? {
@@ -63,7 +67,7 @@ async function MemberContent() {
       title="Member Portal"
       roleBadge={profile.membership_no ?? 'Member'}
       userName={profile.full_name}
-      menuItems={getMemberPortalMenu(hasSubCommittee, (judgeCount ?? 0) > 0)}
+      menuItems={getMemberPortalMenu(hasSubCommittee, (judgeCount ?? 0) > 0, (panelCount ?? 0) > 0)}
     >
       <div className="space-y-6">
         {/* Committee Financial Summary */}

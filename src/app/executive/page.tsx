@@ -27,7 +27,7 @@ async function ExecutiveContent() {
   if (!profile) redirect('/login');
 
   const db = createAdminClient() ?? supabase;
-  const [{ data: tenures }, { data: tasks }, { data: reports }, { data: summaryRows }, { data: invoices }, { data: payments }, hasSubCommittee, { count: judgeCount }] =
+  const [{ data: tenures }, { data: tasks }, { data: reports }, { data: summaryRows }, { data: invoices }, { data: payments }, hasSubCommittee, { count: judgeCount }, { count: panelCount }] =
     await Promise.all([
       db
         .from('office_tenures')
@@ -60,6 +60,10 @@ async function ExecutiveContent() {
         .from('musabaqa_judge_assignments')
         .select('id', { count: 'exact', head: true })
         .eq('judge_profile_id', profile.id),
+      db
+        .from('member_interviews')
+        .select('id', { count: 'exact', head: true })
+        .contains('panel_member_ids', [profile.id]),
     ]);
 
   if (profile.role_type !== 'super_admin' && (!tenures || tenures.length === 0)) {
@@ -95,7 +99,7 @@ async function ExecutiveContent() {
       title="Executive Portal"
       roleBadge={profile.membership_no ? `Executive · ${profile.membership_no}` : 'Executive'}
       userName={profile.full_name}
-      menuItems={getExecutivePortalMenu(hasSubCommittee, (judgeCount ?? 0) > 0)}
+      menuItems={getExecutivePortalMenu(hasSubCommittee, (judgeCount ?? 0) > 0, (panelCount ?? 0) > 0)}
     >
       <div className="space-y-6">
         {expiringTenures.length > 0 && (

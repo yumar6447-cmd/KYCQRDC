@@ -316,9 +316,10 @@ export function ApplyForm({
                       <ShieldAlert className="h-4 w-4" />
                       <span>Parent / Guardian Consent Required (Under 18)</span>
                     </div>
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="grid gap-3 sm:grid-cols-3">
                       <input name="guardian_name" required placeholder="Parent / Guardian Full Name *" className="rounded-xl border border-amber-300 bg-white px-3 py-2 text-sm" />
                       <input name="guardian_phone" required placeholder="Parent / Guardian Phone *" className="rounded-xl border border-amber-300 bg-white px-3 py-2 text-sm" />
+                      <input name="guardian_email" type="email" required placeholder="Parent / Guardian Email *" className="rounded-xl border border-amber-300 bg-white px-3 py-2 text-sm" />
                     </div>
                     <label className="flex items-start gap-2 text-xs text-amber-900">
                       <input type="checkbox" name="guardian_consent" required className="mt-0.5" />
