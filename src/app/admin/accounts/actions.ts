@@ -264,34 +264,47 @@ export async function recordPaymentAction(formData: FormData) {
   const ctx = await getActorContext();
   if (!ctx) return;
 
-  const memberId = String(formData.get('member_profile_id') ?? '');
+  const memberId = String(formData.get('member_profile_id') ?? '').trim();
   const amount = Number(formData.get('amount') ?? 0);
   const method = String(formData.get('method') ?? 'cash');
   const reference = String(formData.get('reference') ?? '').trim();
   const invoiceIds = formData.getAll('invoice_ids').map((v) => String(v)).filter(Boolean);
 
+  const isNonMember = memberId === 'non_member';
+  const donorName = String(formData.get('donor_name') ?? '').trim();
+  const donorConsent = formData.get('donor_consent') === 'on';
+  const contributionFor = String(formData.get('contribution_for') ?? '').trim();
+
   if (!memberId || amount <= 0 || !reference) return;
+  if (isNonMember && !contributionFor) return;
 
   const db = createAdminClient() ?? ctx.supabase;
-  const receiptNo = `RCP-${Date.now().toString(36).toUpperCase()}`;
+  const receiptNo = `${isNonMember ? 'EXT' : 'RCP'}-${Date.now().toString(36).toUpperCase()}`;
 
   const { data: inserted } = await db
     .from('payments')
     .insert({
-      invoice_id: invoiceIds.length === 1 ? invoiceIds[0] : null,
-      payer_type: 'member',
-      member_profile_id: memberId,
+      invoice_id: !isNonMember && invoiceIds.length === 1 ? invoiceIds[0] : null,
+      payer_type: isNonMember ? 'external' : 'member',
+      member_profile_id: isNonMember ? null : memberId,
       amount,
       method,
       reference,
       receiving_officer_id: ctx.profile.id,
       receipt_no: receiptNo,
+      contribution_category: isNonMember ? 'external' : 'internal',
+      contribution_mode: isNonMember ? 'voluntary' : 'due_payment',
+      contribution_purpose: isNonMember ? contributionFor : null,
+      description: isNonMember ? contributionFor : null,
+      donor_name: isNonMember ? donorName || null : null,
+      donor_consent: isNonMember ? donorConsent : false,
+      payment_date: new Date().toISOString().slice(0, 10),
       status: 'recorded',
     })
     .select('id')
     .single();
 
-  if (invoiceIds.length > 0) {
+  if (!isNonMember && invoiceIds.length > 0) {
     await db
       .from('invoices_and_charges')
       .update({ status: 'paid' })
@@ -302,16 +315,28 @@ export async function recordPaymentAction(formData: FormData) {
     await writeAuditLog({
       actorUserId: ctx.user.id,
       actorProfileId: ctx.profile.id,
-      action: 'record_payment',
+      action: isNonMember ? 'record_external_contribution' : 'record_payment',
       targetTable: 'payments',
       targetId: inserted.id,
-      newData: { amount, method, reference, receiptNo, invoiceIds },
+      newData: {
+        amount,
+        method,
+        reference,
+        receiptNo,
+        invoiceIds,
+        isNonMember,
+        contributionFor: isNonMember ? contributionFor : undefined,
+      },
     });
   }
 
   revalidatePath('/admin/accounts');
+  revalidatePath('/admin/contributions');
+  revalidatePath('/admin');
   revalidatePath('/member/accounts');
   revalidatePath('/member');
+  revalidatePath('/executive');
+  revalidatePath('/executive/accounts');
 }
 
 export async function reversePaymentAction(formData: FormData) {

@@ -111,9 +111,9 @@ export function AdminContributionsClient({
   return (
     <div className="space-y-6">
       <div className="grid gap-6 lg:grid-cols-2">
-        {/* Record External Contribution (Members & Executives) */}
+        {/* Record Internal Contribution (Members & Executives) */}
         <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
-          <h2 className="text-base font-bold text-slate-900">Record External Contribution (Member / Executive)</h2>
+          <h2 className="text-base font-bold text-slate-900">Record Internal Contribution (Member / Executive)</h2>
           {extState.success && (
             <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">{extState.success}</p>
           )}
@@ -204,14 +204,14 @@ export function AdminContributionsClient({
               disabled={extPending}
               className="rounded-xl bg-[var(--brand-green)] px-5 py-2.5 font-semibold text-white disabled:opacity-50"
             >
-              {extPending ? 'Recording...' : 'Record External Contribution'}
+              {extPending ? 'Recording...' : 'Record Internal Contribution'}
             </button>
           </form>
         </section>
 
-        {/* Record Internal Contribution (Non-members, Donor Private by Default) */}
+        {/* Record External Contribution (Non-members, Donor Private by Default) */}
         <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-4">
-          <h2 className="text-base font-bold text-slate-900">Record Internal Contribution (Non-Member)</h2>
+          <h2 className="text-base font-bold text-slate-900">Record External Contribution (Non-Member — Donor Private)</h2>
           {intState.success && (
             <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-900">{intState.success}</p>
           )}
@@ -264,7 +264,7 @@ export function AdminContributionsClient({
               disabled={intPending}
               className="rounded-xl bg-slate-900 px-5 py-2.5 font-semibold text-white disabled:opacity-50"
             >
-              {intPending ? 'Recording...' : 'Record Internal Contribution'}
+              {intPending ? 'Recording...' : 'Record External Contribution'}
             </button>
           </form>
         </section>

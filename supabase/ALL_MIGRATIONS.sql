@@ -2018,11 +2018,11 @@ RETURNS TABLE (
     SELECT
       COALESCE(SUM(amount), 0) AS total_income,
       COALESCE(SUM(amount) FILTER (
-        WHERE payer_type IN ('member', 'external')
-           OR contribution_category IN ('external', 'dues')
+        WHERE payer_type = 'external' OR contribution_category = 'external'
       ), 0) AS external_contribution_total,
       COALESCE(SUM(amount) FILTER (
-        WHERE payer_type = 'internal' OR contribution_category = 'internal'
+        WHERE payer_type IN ('member', 'internal')
+           OR contribution_category IN ('internal', 'dues')
       ), 0) AS internal_contribution_total,
       COALESCE(SUM(amount) FILTER (
         WHERE payer_type = 'school' OR contribution_category = 'school'

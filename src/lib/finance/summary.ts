@@ -57,8 +57,8 @@ export async function getCommitteeFinancialSummary(): Promise<CommitteeFinancial
     const amt = Number(p.amount ?? 0);
     totalIncome += amt;
     if (p.payer_type === 'school') schoolTotal += amt;
-    else if (p.payer_type === 'internal') internalTotal += amt;
-    else externalTotal += amt;
+    else if (p.payer_type === 'external') externalTotal += amt;
+    else internalTotal += amt;
   }
 
   let approvedExpenses = 0;

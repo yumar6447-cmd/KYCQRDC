@@ -8,6 +8,7 @@ import { BankAccountCard } from '@/components/BankAccountCard';
 import { MemberMultiSelect } from '@/components/MemberMultiSelect';
 import { FilterableMultiSelect } from '@/components/FilterableMultiSelect';
 import { FeeListManager } from '@/components/FeeListManager';
+import { RecordPaymentForm } from '@/components/RecordPaymentForm';
 import { ReversedRecordsSection } from '@/components/ReversedRecordsSection';
 import { ADMIN_PORTAL_MENU } from '@/lib/navigation/portal-menus';
 import { getCommitteeFinancialSummary } from '@/lib/finance/summary';
@@ -19,7 +20,6 @@ import {
   bulkUpdateFeeChargesAction,
   bulkRemoveFeeChargesAction,
   verifySchoolPaymentAction,
-  recordPaymentAction,
   reversePaymentAction,
   updatePaymentAction,
   removePaymentAction,
@@ -262,35 +262,14 @@ async function AdminAccountsContent() {
         <section className="rounded-2xl border border-slate-200 bg-white p-6 space-y-5">
           <div>
             <h2 className="text-base font-bold text-slate-900">Record Cash / Bank Transfer Payment &amp; Clean Fee</h2>
-            <form action={recordPaymentAction} className="mt-3 space-y-2.5">
-              <select name="member_profile_id" required className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm">
-                <option value="">Select Member...</option>
-                {(members ?? []).map((m) => (
-                  <option key={m.id} value={m.id}>{m.full_name} ({m.membership_no ?? '—'})</option>
-                ))}
-              </select>
-              <FilterableMultiSelect
-                items={(unpaidCharges ?? []).map((uc) => ({
-                  id: uc.id,
-                  label: `${(uc.member_profile_id ? memberNameById.get(uc.member_profile_id) : undefined) ?? 'Member'} — ${uc.description}`,
-                  meta: `₦${Number(uc.amount).toLocaleString()}`,
-                }))}
-                inputName="invoice_ids"
-                label="Filter & Select Fee(s) to Clean / Mark Paid"
-                placeholder="Filter unpaid fees..."
-              />
-              <div className="grid grid-cols-3 gap-2">
-                <input name="amount" type="number" min={1} required placeholder="Amount (₦)" className="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-                <select name="method" className="rounded-xl border border-slate-300 px-3 py-2 text-sm">
-                  <option value="cash">Cash</option>
-                  <option value="bank_transfer">Bank Transfer</option>
-                </select>
-                <input name="reference" required placeholder="Reference / Slip" className="rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-              </div>
-              <button type="submit" className="rounded-xl bg-[var(--brand-green)] px-4 py-2 text-xs font-semibold text-white">
-                Record Payment &amp; Clean Selected Fee(s)
-              </button>
-            </form>
+            <RecordPaymentForm
+              members={members ?? []}
+              unpaidCharges={(unpaidCharges ?? []).map((uc) => ({
+                id: uc.id,
+                label: `${(uc.member_profile_id ? memberNameById.get(uc.member_profile_id) : undefined) ?? 'Member'} — ${uc.description}`,
+                meta: `₦${Number(uc.amount).toLocaleString()}`,
+              }))}
+            />
           </div>
 
           <div className="border-t border-slate-100 pt-4">

@@ -81,11 +81,11 @@ export async function recordExternalContributionAction(
     receiptUrl = uploaded.publicUrl ?? null;
   }
 
-  const receiptNo = `EXT-${Date.now().toString(36).toUpperCase()}`;
+  const receiptNo = `INT-${Date.now().toString(36).toUpperCase()}`;
   const { data: inserted, error } = await admin
     .from('payments')
     .insert({
-      payer_type: 'external',
+      payer_type: 'internal',
       member_profile_id: memberProfileId,
       invoice_id: mode === 'due_payment' ? invoiceId : null,
       amount,
@@ -94,7 +94,7 @@ export async function recordExternalContributionAction(
       receiving_officer_id: ctx.profile.id,
       receipt_no: receiptNo,
       receipt_url: receiptUrl,
-      contribution_category: 'external',
+      contribution_category: 'internal',
       contribution_mode: mode === 'due_payment' ? 'due_payment' : 'voluntary',
       contribution_purpose: purpose,
       contribution_purpose_other: purpose === 'Other' ? purposeOther : null,
@@ -154,7 +154,7 @@ export async function recordExternalContributionAction(
   revalidatePath('/executive');
   revalidatePath('/executive/accounts');
 
-  return { success: `External contribution recorded (#${receiptNo}).` };
+  return { success: `Internal contribution (member/executive) recorded (#${receiptNo}).` };
 }
 
 export async function recordInternalContributionAction(
@@ -182,17 +182,17 @@ export async function recordInternalContributionAction(
     return { error: 'Please specify the purpose when "Other" is selected.' };
   }
 
-  const receiptNo = `INT-${Date.now().toString(36).toUpperCase()}`;
+  const receiptNo = `EXT-${Date.now().toString(36).toUpperCase()}`;
   const { data: inserted, error } = await admin
     .from('payments')
     .insert({
-      payer_type: 'internal',
+      payer_type: 'external',
       amount,
       method: ['cash', 'bank_transfer', 'paystack'].includes(method) ? method : 'bank_transfer',
       reference: reference || receiptNo,
       receiving_officer_id: ctx.profile.id,
       receipt_no: receiptNo,
-      contribution_category: 'internal',
+      contribution_category: 'external',
       contribution_mode: 'voluntary',
       contribution_purpose: purpose,
       contribution_purpose_other: purpose === 'Other' ? purposeOther : null,
@@ -224,7 +224,7 @@ export async function recordInternalContributionAction(
   revalidatePath('/member');
   revalidatePath('/executive');
 
-  return { success: `Internal contribution recorded (#${receiptNo}).` };
+  return { success: `External contribution (non-member) recorded (#${receiptNo}).` };
 }
 
 export async function reverseContributionAction(formData: FormData) {

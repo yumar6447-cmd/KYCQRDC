@@ -149,7 +149,7 @@ async function MemberAccountsContent() {
                 <div>
                   <p className="font-semibold text-slate-900">
                     Receipt #{p.receipt_no} — ₦{Number(p.amount).toLocaleString()}
-                    {p.payer_type === 'external' ? ' (External Contribution)' : ''}
+                    {p.payer_type === 'internal' ? ' (Internal Contribution)' : ''}
                   </p>
                   <p className="text-slate-500">
                     Method: {p.method.replace('_', ' ')} · Ref: {p.reference}

@@ -53,9 +53,9 @@ async function AdminContributionsContent() {
 
   const rows: ContributionRow[] = (paymentRows ?? []).map((p) => {
     let contributorName = 'Private Non-Member Donor';
-    if (p.payer_type === 'external' && p.member_profile_id) {
+    if (p.member_profile_id) {
       contributorName = nameMap.get(p.member_profile_id) ?? 'Member';
-    } else if (p.payer_type === 'internal') {
+    } else if (p.payer_type === 'external') {
       contributorName = p.donor_consent && p.donor_name ? p.donor_name : 'Private Non-Member Donor';
     }
     return {
