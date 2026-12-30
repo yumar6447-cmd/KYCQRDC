@@ -8,6 +8,8 @@ import { PortalShell } from '@/components/PortalShell';
 import { BankAccountCard } from '@/components/BankAccountCard';
 import { hasAnySubCommittee } from '@/lib/sub-committees/access';
 import { getExecutivePortalMenu } from '@/lib/navigation/portal-menus';
+import { getCommitteeFinancialSummary } from '@/lib/finance/summary';
+import { CommitteeTotalsCards } from '@/components/CommitteeTotalsCards';
 import { saveExecutiveReportAction, updateTaskStatusAction } from './actions';
 
 async function ExecutiveContent() {
@@ -27,7 +29,7 @@ async function ExecutiveContent() {
   if (!profile) redirect('/login');
 
   const db = createAdminClient() ?? supabase;
-  const [{ data: tenures }, { data: tasks }, { data: reports }, { data: summaryRows }, { data: invoices }, { data: payments }, hasSubCommittee, { count: judgeCount }, { count: panelCount }] =
+  const [{ data: tenures }, { data: tasks }, { data: reports }, summary, { data: invoices }, { data: payments }, hasSubCommittee, { count: judgeCount }, { count: panelCount }] =
     await Promise.all([
       db
         .from('office_tenures')
@@ -44,7 +46,7 @@ async function ExecutiveContent() {
         .select('*, roles_and_offices ( name_en )')
         .eq('author_id', profile.id)
         .order('created_at', { ascending: false }),
-      db.rpc('get_committee_financial_summary'),
+      getCommitteeFinancialSummary(),
       db
         .from('invoices_and_charges')
         .select('id, description, amount, net_amount, due_date, status')
@@ -53,7 +55,7 @@ async function ExecutiveContent() {
         .limit(5),
       db
         .from('payments')
-        .select('amount, status')
+        .select('amount, status, contribution_mode')
         .eq('member_profile_id', profile.id),
       hasAnySubCommittee(supabase, profile.id, profile.role_type),
       db
@@ -80,17 +82,11 @@ async function ExecutiveContent() {
     (t) => (t.roles_and_offices as { slug?: string } | null)?.slug === 'president'
   );
 
-  const summary = (summaryRows?.[0] as { total_income?: number; total_spent?: number; current_balance?: number } | undefined) ?? {
-    total_income: 0,
-    total_spent: 0,
-    current_balance: 0,
-  };
-
   const totalCharged = (invoices ?? [])
     .filter((i) => !['waived', 'reversed'].includes(i.status))
     .reduce((acc, i) => acc + Number(i.net_amount ?? i.amount), 0);
   const totalPaid = (payments ?? [])
-    .filter((p) => p.status === 'recorded')
+    .filter((p) => p.status === 'recorded' && p.contribution_mode !== 'voluntary')
     .reduce((acc, p) => acc + Number(p.amount), 0);
   const ownBalance = Math.max(totalCharged - totalPaid, 0);
 
@@ -158,26 +154,7 @@ async function ExecutiveContent() {
 
         {/* Committee Financial Summary & Personal Contributions */}
         <section className="space-y-4">
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="rounded-2xl border border-slate-200 bg-white p-5">
-              <p className="text-xs text-slate-500">Committee Income</p>
-              <p className="mt-1 text-xl font-bold text-[var(--brand-green)]">
-                ₦{Number(summary.total_income ?? 0).toLocaleString()}
-              </p>
-            </div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-5">
-              <p className="text-xs text-slate-500">Committee Spent</p>
-              <p className="mt-1 text-xl font-bold text-[var(--brand-red)]">
-                ₦{Number(summary.total_spent ?? 0).toLocaleString()}
-              </p>
-            </div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-5">
-              <p className="text-xs text-slate-500">Committee Balance</p>
-              <p className="mt-1 text-xl font-bold text-[var(--brand-navy)]">
-                ₦{Number(summary.current_balance ?? 0).toLocaleString()}
-              </p>
-            </div>
-          </div>
+          <CommitteeTotalsCards summary={summary} />
 
           <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
             <div className="grid gap-3 sm:grid-cols-3">

@@ -10,6 +10,8 @@ import { FilterableMultiSelect } from '@/components/FilterableMultiSelect';
 import { FeeListManager } from '@/components/FeeListManager';
 import { ReversedRecordsSection } from '@/components/ReversedRecordsSection';
 import { ADMIN_PORTAL_MENU } from '@/lib/navigation/portal-menus';
+import { getCommitteeFinancialSummary } from '@/lib/finance/summary';
+import { CommitteeTotalsCards } from '@/components/CommitteeTotalsCards';
 import {
   chargeMonthlyDuesAction,
   chargeProjectContributionAction,
@@ -44,7 +46,7 @@ async function AdminAccountsContent() {
 
   const db = createAdminClient() ?? supabase;
   const [
-    { data: summaryRows },
+    summary,
     { data: members },
     { data: programs },
     { data: charges },
@@ -54,7 +56,7 @@ async function AdminAccountsContent() {
     { data: notes },
     { data: paystackSetting },
   ] = await Promise.all([
-    db.rpc('get_committee_financial_summary'),
+    getCommitteeFinancialSummary(),
     db.from('profiles').select('id, full_name, membership_no, gender').eq('status', 'active').neq('role_type', 'school').order('full_name'),
     db.from('programs').select('id, title_en, program_type').order('created_at', { ascending: false }),
     db
@@ -76,12 +78,6 @@ async function AdminAccountsContent() {
   ]);
 
   const memberNameById = new Map((members ?? []).map((m) => [m.id, m.full_name]));
-
-  const summary = (summaryRows?.[0] as { total_income?: number; total_spent?: number; current_balance?: number } | undefined) ?? {
-    total_income: 0,
-    total_spent: 0,
-    current_balance: 0,
-  };
   const paystackOn = Boolean((paystackSetting?.value as { enabled?: boolean } | null)?.enabled);
 
   const reversedPayments = (payments ?? [])
@@ -125,20 +121,7 @@ async function AdminAccountsContent() {
       {/* Summary */}
       <div className="mb-6 space-y-4">
         <BankAccountCard />
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div className="rounded-2xl border border-slate-200 bg-white p-5">
-            <p className="text-xs text-slate-500">Total Income</p>
-            <p className="mt-1 text-xl font-bold text-[var(--brand-green)]">₦{Number(summary.total_income ?? 0).toLocaleString()}</p>
-          </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-5">
-            <p className="text-xs text-slate-500">Total Approved Expenses</p>
-            <p className="mt-1 text-xl font-bold text-[var(--brand-red)]">₦{Number(summary.total_spent ?? 0).toLocaleString()}</p>
-          </div>
-          <div className="rounded-2xl border border-slate-200 bg-white p-5">
-            <p className="text-xs text-slate-500">Current Balance</p>
-            <p className="mt-1 text-xl font-bold text-slate-900">₦{Number(summary.current_balance ?? 0).toLocaleString()}</p>
-          </div>
-        </div>
+        <CommitteeTotalsCards summary={summary} />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">

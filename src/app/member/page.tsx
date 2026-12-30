@@ -6,6 +6,8 @@ import { PortalShell } from '@/components/PortalShell';
 import { BankAccountCard } from '@/components/BankAccountCard';
 import { hasAnySubCommittee } from '@/lib/sub-committees/access';
 import { getMemberPortalMenu } from '@/lib/navigation/portal-menus';
+import { getCommitteeFinancialSummary } from '@/lib/finance/summary';
+import { CommitteeTotalsCards } from '@/components/CommitteeTotalsCards';
 
 async function MemberContent() {
   if (!isSupabaseConfigured()) redirect('/login');
@@ -25,8 +27,8 @@ async function MemberContent() {
   if (!profile) redirect('/login');
   if (profile.role_type === 'executive') redirect('/executive');
 
-  const [{ data: summaryRows }, { data: invoices }, { data: payments }, hasSubCommittee, { count: judgeCount }, { count: panelCount }] = await Promise.all([
-    supabase.rpc('get_committee_financial_summary'),
+  const [summary, { data: invoices }, { data: payments }, hasSubCommittee, { count: judgeCount }, { count: panelCount }] = await Promise.all([
+    getCommitteeFinancialSummary(),
     supabase
       .from('invoices_and_charges')
       .select('id, description, amount, net_amount, due_date, status')
@@ -35,7 +37,7 @@ async function MemberContent() {
       .limit(5),
     supabase
       .from('payments')
-      .select('amount, status')
+      .select('amount, status, contribution_mode')
       .eq('member_profile_id', profile.id),
     hasAnySubCommittee(supabase, profile.id, profile.role_type),
     supabase
@@ -48,17 +50,11 @@ async function MemberContent() {
       .contains('panel_member_ids', [profile.id]),
   ]);
 
-  const summary = (summaryRows?.[0] as { total_income?: number; total_spent?: number; current_balance?: number } | undefined) ?? {
-    total_income: 0,
-    total_spent: 0,
-    current_balance: 0,
-  };
-
   const totalCharged = (invoices ?? [])
     .filter((i) => !['waived', 'reversed'].includes(i.status))
     .reduce((acc, i) => acc + Number(i.net_amount ?? i.amount), 0);
   const totalPaid = (payments ?? [])
-    .filter((p) => p.status === 'recorded')
+    .filter((p) => p.status === 'recorded' && p.contribution_mode !== 'voluntary')
     .reduce((acc, p) => acc + Number(p.amount), 0);
   const ownBalance = Math.max(totalCharged - totalPaid, 0);
 
@@ -75,26 +71,7 @@ async function MemberContent() {
           <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
             Committee Financial Summary
           </h2>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="rounded-2xl border border-slate-200 bg-white p-5">
-              <p className="text-xs text-slate-500">Total Committee Income</p>
-              <p className="mt-1 text-xl font-bold text-[var(--brand-green)]">
-                ₦{Number(summary.total_income ?? 0).toLocaleString()}
-              </p>
-            </div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-5">
-              <p className="text-xs text-slate-500">Total Committee Spent</p>
-              <p className="mt-1 text-xl font-bold text-[var(--brand-red)]">
-                ₦{Number(summary.total_spent ?? 0).toLocaleString()}
-              </p>
-            </div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-5">
-              <p className="text-xs text-slate-500">Current Committee Balance</p>
-              <p className="mt-1 text-xl font-bold text-[var(--brand-navy)]">
-                ₦{Number(summary.current_balance ?? 0).toLocaleString()}
-              </p>
-            </div>
-          </div>
+          <CommitteeTotalsCards summary={summary} />
         </section>
 
         {/* My Dues, Project Contributions, Fines & Balance */}

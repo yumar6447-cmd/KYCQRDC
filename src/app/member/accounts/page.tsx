@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { PortalShell } from '@/components/PortalShell';
 import { BankAccountCard } from '@/components/BankAccountCard';
+import { getCommitteeFinancialSummary } from '@/lib/finance/summary';
+import { CommitteeTotalsCards } from '@/components/CommitteeTotalsCards';
 
 async function MemberAccountsContent() {
   if (!isSupabaseConfigured()) redirect('/login');
@@ -20,9 +22,9 @@ async function MemberAccountsContent() {
     .maybeSingle();
   if (!profile) redirect('/login');
 
-  const [{ data: summaryRows }, { data: invoices }, { data: payments }, { data: paystackSetting }] =
+  const [summary, { data: invoices }, { data: payments }, { data: paystackSetting }] =
     await Promise.all([
-      supabase.rpc('get_committee_financial_summary'),
+      getCommitteeFinancialSummary(),
       supabase
         .from('invoices_and_charges')
         .select('*')
@@ -40,12 +42,6 @@ async function MemberAccountsContent() {
         .maybeSingle(),
     ]);
 
-  const summary = (summaryRows?.[0] as { total_income?: number; total_spent?: number; current_balance?: number } | undefined) ?? {
-    total_income: 0,
-    total_spent: 0,
-    current_balance: 0,
-  };
-
   const visiblePayments = (payments ?? []).filter(
     (p) => !(p.status === 'reversed' && p.is_archived_by_admin)
   );
@@ -54,7 +50,7 @@ async function MemberAccountsContent() {
     .filter((i) => !['waived', 'reversed'].includes(i.status))
     .reduce((acc, i) => acc + Number(i.net_amount ?? i.amount), 0);
   const totalPaid = visiblePayments
-    .filter((p) => p.status === 'recorded')
+    .filter((p) => p.status === 'recorded' && p.contribution_mode !== 'voluntary')
     .reduce((acc, p) => acc + Number(p.amount), 0);
   const ownBalance = Math.max(totalCharged - totalPaid, 0);
   const paystackOn = Boolean((paystackSetting?.value as { enabled?: boolean } | null)?.enabled);
@@ -77,26 +73,7 @@ async function MemberAccountsContent() {
           <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
             Committee Financial Summary
           </h2>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="rounded-2xl border border-slate-200 bg-white p-5">
-              <p className="text-xs text-slate-500">Total Committee Income</p>
-              <p className="mt-1 text-xl font-bold text-[var(--brand-green)]">
-                ₦{Number(summary.total_income ?? 0).toLocaleString()}
-              </p>
-            </div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-5">
-              <p className="text-xs text-slate-500">Total Committee Spent</p>
-              <p className="mt-1 text-xl font-bold text-[var(--brand-red)]">
-                ₦{Number(summary.total_spent ?? 0).toLocaleString()}
-              </p>
-            </div>
-            <div className="rounded-2xl border border-slate-200 bg-white p-5">
-              <p className="text-xs text-slate-500">Current Committee Balance</p>
-              <p className="mt-1 text-xl font-bold text-[var(--brand-navy)]">
-                ₦{Number(summary.current_balance ?? 0).toLocaleString()}
-              </p>
-            </div>
-          </div>
+          <CommitteeTotalsCards summary={summary} />
         </section>
 
         {/* Member's Own Contribution Totals & Invoices */}

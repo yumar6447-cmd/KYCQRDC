@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { createClient, isSupabaseConfigured } from '@/lib/supabase/server';
 import { PortalShell } from '@/components/PortalShell';
 import { ADMIN_PORTAL_MENU } from '@/lib/navigation/portal-menus';
+import { getCommitteeFinancialSummary } from '@/lib/finance/summary';
+import { CommitteeTotalsCards } from '@/components/CommitteeTotalsCards';
 
 async function AdminContent() {
   if (!isSupabaseConfigured()) redirect('/login');
@@ -22,9 +24,10 @@ async function AdminContent() {
 
   if (!profile || profile.role_type !== 'super_admin') redirect('/login');
 
-  const [{ count: officesCount }, { count: settingsCount }] = await Promise.all([
+  const [{ count: officesCount }, { count: settingsCount }, summary] = await Promise.all([
     supabase.from('roles_and_offices').select('*', { count: 'exact', head: true }),
     supabase.from('system_settings').select('*', { count: 'exact', head: true }),
+    getCommitteeFinancialSummary(),
   ]);
 
   return (
@@ -58,6 +61,8 @@ async function AdminContent() {
             <p className="mt-1 text-xs text-slate-500">Audit logging &amp; RLS enforced</p>
           </div>
         </div>
+
+        <CommitteeTotalsCards summary={summary} />
 
         <div className="rounded-2xl border border-emerald-200 bg-white p-6">
           <h2 className="text-base font-bold text-slate-900">Super Admin Workspace</h2>
